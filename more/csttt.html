@@ -1,0 +1,279 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><!-- this code is copyrighted,for full information, visit https://iopage.github.io/copyright --><title>Tic Tac Toe : ioPage edition</title><link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="newgeneral.css"><script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script></head><body class="bg-slate-900 text-white flex items-center justify-center min-h-screen py-8"><div id="root"></div><div class="floating-actions"><button class="floating-icon-btn" id="floating-exit-btn" title="Exit Game"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" fill="currentColor"/></svg></button><button class="floating-icon-btn" id="floating-settings-btn" title="Settings"></button></div><div id="settingsPanel" class="settings-overlay-panel"><div class="panel-header"><span>Settings</span></div><div class="panel-content"><div class="theme-row"><span class="theme-label">Theme</span><div class="theme-selector"><button class="theme-arrow" onclick="window._theme(-1)">‹</button><span class="theme-name">Default</span><button class="theme-arrow" onclick="window._theme(1)">›</button></div></div></div></div><script>
+(()=>{
+const W=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const GEAR='<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.33-.02-.64-.06-.94l2.02-1.58c.18-.14.23-.38.12-.56l-1.89-3.28c-.12-.19-.36-.26-.56-.18l-2.38.96c-.5-.38-1.06-.68-1.66-.88L14.45 3.5c-.04-.2-.2-.34-.4-.34h-3.78c-.2 0-.36.14-.4.34l-.3 2.52c-.6.2-1.16.5-1.66.88l-2.38-.96c-.2-.08-.44-.01-.56.18l-1.89 3.28c-.12.19-.07.42.12.56l2.02 1.58c-.04.3-.06.61-.06.94 0 .33.02.64.06.94l-2.02 1.58c-.18.14-.23.38-.12.56l1.89 3.28c.12.19.36.26.56.18l2.38-.96c.5.38 1.06.68 1.66.88l.3 2.52c.04.2.2.34.4.34h3.78c.2 0 .36-.14.4-.34l.3-2.52c.6-.2 1.16-.5 1.66-.88l2.38.96c.2.08.44.01.56-.18l1.89-3.28c.12-.19.07-.42-.12-.56l-2.02-1.58zM12 15c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z" fill="currentColor"/></svg>';
+const CROSS='<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z" fill="currentColor"/></svg>';
+const THEMES=['default','paper'];
+const THEME_NAMES={default:'Default',paper:'Paper'};
+const gw=s=>{let r=[];for(let p of['X','O'])if(W.some(([a,b,c])=>s[a]===p&&s[b]===p&&s[c]===p))r.push(p);return r};
+const mw=w=>{for(let p of['X','O'])if(W.some(([a,b,c])=>w[a]&&w[a].includes(p)&&w[b]&&w[b].includes(p)&&w[c]&&w[c].includes(p)))return p;return null};
+const boardFull=b=>b.every(bd=>bd.every(v=>v!==null));
+const pg=p=>{let t=p.trim().split(/\s+/);if(t.length<2)return null;let sp=t[0];if(sp!='X'&&sp!='O')return null;let f=t[1];if(f.length!=2)return null;let b0=parseInt(f[0])-1,c0=parseInt(f[1])-1;if(b0<0||b0>8||c0<0||c0>8)return null;let m=[{p:sp,b:b0,c:c0}],cp=sp=='X'?'O':'X',lc=c0;for(let i=2;i<t.length;i++){let cv=parseInt(t[i]);if(isNaN(cv))continue;let c=cv-1;if(c<0||c>8)continue;m.push({p:cp,b:lc,c:c});lc=c;cp=cp=='X'?'O':'X'}return{sp,m}};
+const gp=(h,sp)=>{if(!h.length)return sp;let s=sp;let f=h[0];s+=` ${f.b+1}${f.c+1}`;for(let i=1;i<h.length;i++)s+=` ${h[i].c+1}`;return s};
+const ea=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const et=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+let p=null,c=null,id='',inId='',r=null,copied=false,statusMsg='....';
+let g={b:Array(9).fill().map(()=>Array(9).fill(null)),w:Array(9).fill().map(()=>[]),n:'X',a:null,win:null,endType:null,resigner:null};
+let h=[],spn=null,pgnVal='',rep=false;
+let to=null;
+let drawState=null,myOffersLeft=2,rematchState=null,focusMode=false,localManualMoveMade=false,pgnCopied=false;
+let currentTheme='default';
+const setStatus=msg=>{statusMsg=msg;const el=document.getElementById('status');if(el)el.textContent=msg};
+const applyTheme=t=>{
+currentTheme=t;
+try{localStorage.setItem('ttt_theme',t)}catch(e){}
+let link=document.getElementById('theme-override');
+if(t==='paper'){
+if(!link){link=document.createElement('link');link.id='theme-override';link.rel='stylesheet';link.href='new1.css';document.head.appendChild(link)}
+}else{
+if(link)link.remove();
+}
+const el=document.querySelector('.theme-name');
+if(el)el.textContent=THEME_NAMES[t];
+};
+const cycleTheme=d=>{const i=THEMES.indexOf(currentTheme);applyTheme(THEMES[(i+d+THEMES.length)%THEMES.length])};
+const winnerText=()=>{
+if(!g.win)return '';
+const e=g.endType;
+if(r==='LOCAL'){
+if(e==='meta')return 'Winner: '+g.win;
+if(e==='boardFull')return 'Game Drawn';
+return '';
+}
+if(e==='meta')return g.win===r?'You Won!':'You Lost';
+if(e==='resign')return g.resigner===r?'You resigned':'Opponent Resigned';
+if(e==='drawAgreed')return 'Draw by Agreement';
+if(e==='boardFull')return 'Game Drawn';
+return '';
+};
+const drawBtnLabel=()=>{if(drawState==='mine')return 'Cancel';if(drawState==='theirs')return 'Accept Draw';if(myOffersLeft>0)return 'Offer Draw';return ''};
+const rematchBtnLabel=()=>{if(rematchState==='mine')return 'Cancel';if(rematchState==='theirs')return 'Accept Rematch';return 'Offer Rematch'};
+const ap=(st,bd,cl,pl)=>{
+let{b,n,a,win}=st;
+if(win||b[bd][cl]||(a!==null&&a!==bd))return null;
+let nb=b.map((v,i)=>i===bd?v.map((x,j)=>j===cl?pl:x):v),
+nw=nb.map(b=>gw(b)),
+full=nb[cl].every(v=>v!==null),
+mainWin=mw(nw);
+let finalWin=mainWin,endType=mainWin?'meta':null,resigner=null;
+if(!mainWin&&boardFull(nb)){finalWin='D';endType='boardFull'}
+return{b:nb,w:nw,n:pl=='X'?'O':'X',a:full?null:cl,win:finalWin,endType,resigner};
+};
+const ensureFocusOffIfEnded=()=>{if(g.win&&focusMode){focusMode=false;document.body.classList.remove('focus-mode')}};
+const resetGame=()=>{
+if((r==='X'||r==='O')&&c)r=(r==='X'?'O':'X');
+g={b:Array(9).fill().map(()=>Array(9).fill(null)),w:Array(9).fill().map(()=>[]),n:'X',a:null,win:null,endType:null,resigner:null};
+h=[];spn=null;pgnVal='';rep=false;drawState=null;rematchState=null;myOffersLeft=2;localManualMoveMade=false;pgnCopied=false;
+focusMode=false;document.body.classList.remove('focus-mode');
+if(to){clearTimeout(to);to=null}
+render();
+};
+const handleIncoming=x=>{
+if(x&&typeof x==='object'&&x.type){
+switch(x.type){
+case 'resign':g.win=(x.by==='X'?'O':'X');g.resigner=x.by;g.endType='resign';render();break;
+case 'offer':if(drawState==='mine'){g.win='D';g.endType='drawAgreed';drawState=null;render()}else if(drawState===null){drawState='theirs';patch()}break;
+case 'accept':g.win='D';g.endType='drawAgreed';drawState=null;render();break;
+case 'cancel':if(drawState==='theirs'){drawState=null;patch()}break;
+case 'rematch':rematchState='theirs';patch();break;
+case 'rematchAccept':resetGame();break;
+case 'rematchCancel':if(rematchState==='theirs'){rematchState=null;patch()}break;
+case 'reset':resetGame();break;
+}
+}else{
+if(drawState==='mine'){myOffersLeft--;drawState=null}
+if(x&&x.lastMove){h=[...h,x.lastMove];if(spn===null)spn=x.lastMove.p}
+g=x;patch();
+}
+};
+const join=()=>{
+const t=inId.trim().toUpperCase();
+if(!id){r='LOCAL';render();return}
+if(!t){setStatus('First Enter Code');return}
+if(t===id){r='LOCAL';render();return}
+if(!p){r='LOCAL';render();return}
+setStatus('Connecting...');
+let cn=p.connect(t);
+let opened=false;
+const to2=setTimeout(()=>{if(!opened)setStatus("Room Doesn't Exist")},15000);
+cn.on('open',()=>{opened=true;clearTimeout(to2);c=cn;r='O';render()});
+cn.on('data',x=>{handleIncoming(x)});
+cn.on('error',()=>{if(!opened)setStatus("Room Doesn't Exist")});
+};
+const copyId=()=>{
+if(!id)return;
+const fb=()=>{let el=document.createElement('textarea');el.value=id;el.style.position='fixed';el.style.left='-9999px';el.style.top='0';document.body.appendChild(el);el.focus();el.select();try{document.execCommand('copy');copied=true;render();setTimeout(()=>{copied=false;render()},2000)}catch(e){}document.body.removeChild(el)};
+navigator.clipboard?navigator.clipboard.writeText(id).then(()=>{copied=true;render();setTimeout(()=>{copied=false;render()},2000)}).catch(fb):fb();
+};
+const imp=()=>{
+let pa=pg(pgnVal);
+if(!pa||!pa.m.length){resetGame();return}
+let{sp:sp2,m:moves}=pa;
+if(to){clearTimeout(to);to=null}
+g={b:Array(9).fill().map(()=>Array(9).fill(null)),w:Array(9).fill().map(()=>[]),n:sp2,a:null,win:null,endType:null,resigner:null};
+h=[];spn=sp2;rep=true;render();
+let cur=g,curH=[];
+let play=i=>{
+if(i>=moves.length){rep=false;patch();return}
+let mvi=moves[i];
+if(cur.n!==mvi.p){rep=false;patch();return}
+let ns=ap(cur,mvi.b,mvi.c,mvi.p);
+if(!ns){rep=false;patch();return}
+cur=ns;curH=[...curH,mvi];g=cur;h=curH;patch();
+to=setTimeout(()=>play(i+1),500);
+};
+play(0);
+};
+const cpgn=()=>{
+if(!h.length)return;
+const pgn=gp(h,spn);
+const onOk=()=>{pgnCopied=true;const b=document.querySelector('.copy-pgn-btn');if(b)b.textContent='Copied';setTimeout(()=>{pgnCopied=false;const b2=document.querySelector('.copy-pgn-btn');if(b2)b2.textContent='Copy PGN'},2000)};
+if(navigator.clipboard)navigator.clipboard.writeText(pgn).then(onOk).catch(()=>{});
+};
+const resign=()=>{
+if(g.win||r==='LOCAL'||!c)return;
+c.send({type:'resign',by:r});
+g.win=(r==='X'?'O':'X');g.resigner=r;g.endType='resign';
+render();
+};
+const offer=()=>{
+if(g.win||r==='LOCAL'||!c)return;
+if(drawState===null){
+if(myOffersLeft<=0)return;
+drawState='mine';c.send({type:'offer'});patch();
+}else if(drawState==='mine'){
+drawState=null;c.send({type:'cancel'});patch();
+}else if(drawState==='theirs'){
+g.win='D';g.endType='drawAgreed';drawState=null;c.send({type:'accept'});render();
+}
+};
+const rematch=()=>{
+if(!c||!g.win)return;
+if(rematchState===null){rematchState='mine';c.send({type:'rematch'});patch()}
+else if(rematchState==='mine'){rematchState=null;c.send({type:'rematchCancel'});patch()}
+else if(rematchState==='theirs'){c.send({type:'reset'});resetGame()}
+};
+const setFocus=on=>{focusMode=on;document.body.classList.toggle('focus-mode',on);if(on){document.getElementById('settingsPanel').classList.remove('open');document.getElementById('floating-settings-btn').innerHTML=GEAR}};
+const patch=()=>{
+const root=document.getElementById('root');
+if(!root)return;
+ensureFocusOffIfEnded();
+root.querySelectorAll('button[data-cell]').forEach(cell=>{
+const bc=cell.getAttribute('data-cell').split('-');
+const bi=Number(bc[0]),ci=Number(bc[1]);
+const v=g.b[bi][ci];
+const txt=v||'';
+if(cell.textContent!==txt){cell.textContent=txt;void cell.offsetWidth;cell.classList.toggle('text-blue-400',v==='X');cell.classList.toggle('text-red-400',v==='O')}
+});
+root.querySelectorAll('[data-sub]').forEach(subEl=>{
+const i=Number(subEl.getAttribute('data-sub'));
+const active=(g.a===i||g.a===null)&&!g.win;
+subEl.className=`grid grid-cols-3 gap-1 p-1 rounded transition-all relative ${active?'bg-slate-800 ring-2 ring-white/20':'bg-slate-900 opacity-40'}`;
+});
+const turnEl=root.querySelector('#turn-badge');
+if(turnEl){turnEl.textContent=`TURN: ${g.n}`;turnEl.className=`px-3 py-1 rounded ${g.n==='X'?'bg-blue-600':'bg-red-600'}`}
+const labelsBlock=root.querySelector('#labels-block');
+if(labelsBlock)labelsBlock.style.display=g.win?'none':'';
+const winnerEl=root.querySelector('#winner-msg');
+if(winnerEl){if(g.win){winnerEl.textContent=winnerText();winnerEl.style.display=''}else{winnerEl.style.display='none'}}
+const copyBtn=root.querySelector('.copy-pgn-btn');
+if(copyBtn){copyBtn.classList.toggle('v-hidden',h.length===0);if(!pgnCopied)copyBtn.textContent='Copy PGN'}
+const focusToggle=root.querySelector('.focus-toggle');
+if(focusToggle)focusToggle.classList.toggle('v-hidden',!!g.win);
+const resignBtn=root.querySelector('.resign-btn');
+if(resignBtn)resignBtn.classList.toggle('v-hidden',!!g.win);
+const drawBtn=root.querySelector('.draw-btn');
+if(drawBtn){const lbl=drawBtnLabel();drawBtn.textContent=lbl||'Offer Draw';drawBtn.classList.toggle('v-hidden',!!g.win||!lbl)}
+const rematchBtn=root.querySelector('.rematch-btn');
+if(rematchBtn){rematchBtn.textContent=rematchBtnLabel();rematchBtn.classList.toggle('v-hidden',!g.win)}
+};
+const mv=(bi,ci)=>{
+let{b,n,a,win}=g;
+if(rep||win)return;
+if(b[bi][ci]||(a!==null&&a!==bi)||(r!=='LOCAL'&&r!==n))return;
+let nb=b.map((v,i)=>i===bi?v.map((x,j)=>j===ci?n:x):v),
+nw=nb.map(b=>gw(b)),
+full=nb[ci].every(v=>v!==null),
+mainWin=mw(nw);
+let finalWin=mainWin,endType=mainWin?'meta':null,resigner=null;
+if(!mainWin&&boardFull(nb)){finalWin='D';endType='boardFull'}
+const ns={b:nb,w:nw,n:n=='X'?'O':'X',a:full?null:ci,win:finalWin,endType,resigner};
+ns.lastMove={p:n,b:bi,c:ci};
+g=ns;
+let nh=[...h,{p:n,b:bi,c:ci}];h=nh;
+if(spn===null)spn=n;
+if(drawState==='theirs')drawState=null;
+const wasFirstLocalManual=(r==='LOCAL'&&!localManualMoveMade);
+if(r==='LOCAL')localManualMoveMade=true;
+if(c)c.send(ns);
+if(wasFirstLocalManual)render();else patch();
+};
+const render=()=>{
+const root=document.getElementById('root');
+ensureFocusOffIfEnded();
+let html='';
+if(!r&&!c){
+html=`<div class="setup-card"><div class="setup-header"><h1>Tic Tac Toe</h1></div><div id="connection-controls"><div class="setup-grid"><div class="control-group"><label class="label">Host a Room</label><div id="id-display" class="flex-row"><input id="my-id" type="text" readonly class="input-id" value="${ea(id||'....')}"><button onclick="window._copyId()" class="btn-secondary">${copied?'Done':'Copy'}</button></div></div><div class="control-group"><label class="label">Join Friend</label><div class="flex-row"><input id="peer-id" type="text" class="input-join" oninput="window._setInId(this.value)" value="${ea(inId)}"><button onclick="window._join()" class="btn-join">Join</button></div></div></div><div id="status" class="status-pill">${statusMsg}</div></div></div>`;
+}else{
+const showTopBar=(r!=='LOCAL')||localManualMoveMade;
+const shPgn=r==='LOCAL'&&!localManualMoveMade;
+let subHtml='';
+g.b.forEach((sub,bi)=>{
+const active=(g.a===bi||g.a===null)&&!g.win;
+const cls=active?'bg-slate-800 ring-2 ring-white/20':'bg-slate-900 opacity-40';
+subHtml+=`<div data-sub="${bi}" class="grid grid-cols-3 gap-1 p-1 rounded transition-all relative ${cls}">`;
+sub.forEach((v,ci)=>{
+const vcls=v==='X'?'text-blue-400':v==='O'?'text-red-400':'';
+subHtml+=`<button data-cell="${bi}-${ci}" onclick="window._mv(${bi},${ci})" class="bg-slate-700 aspect-square rounded flex items-center justify-center text-xl font-bold ${vcls} hover:bg-slate-600 active:bg-slate-500 transition-colors">${v||''}</button>`;
+});
+subHtml+=`</div>`;
+});
+html=`<div class="flex flex-col items-center">`;
+html+=`<div id="labels-block" style="display:${g.win?'none':''}" class="mb-6 flex gap-2 font-bold uppercase text-xs"><span class="bg-slate-800 px-3 py-1 rounded">${r} MODE</span><span id="turn-badge" class="px-3 py-1 rounded ${g.n==='X'?'bg-blue-600':'bg-red-600'}">TURN: ${g.n}</span></div>`;
+html+=`<div id="winner-msg" style="display:${g.win?'':'none'}" class="mb-6 text-2xl font-black text-yellow-400 animate-pulse uppercase">${g.win?winnerText():''}</div>`;
+if(showTopBar){
+html+=`<div class="board-top-bar"><button class="copy-pgn-btn ${h.length>0?'':'v-hidden'} text-[10px] bg-slate-700 px-3 py-1 rounded-full font-bold uppercase tracking-wider hover:bg-slate-600 transition" onclick="window._cpgn()">${pgnCopied?'Copied':'Copy PGN'}</button><label class="focus-toggle ${g.win?'v-hidden':''}"><span class="focus-label">Focus Mode</span><span class="toggle-switch"><input type="checkbox" ${focusMode?'checked':''} onchange="window._focus(this.checked)"><span class="toggle-slider"></span></span></label></div>`;
+}
+html+=`<div class="grid grid-cols-3 gap-2 bg-slate-700 p-2 rounded-xl shadow-2xl w-[350px] aspect-square md:w-[450px]">${subHtml}</div>`;
+if(shPgn){
+html+=`<div class="pgn-local-section"><textarea id="pgnInput" class="w-full bg-slate-800 p-2 rounded-xl text-sm font-mono border border-slate-600" rows="2" placeholder="Paste PGN here, e.g. X 57 4 5 8 ..." oninput="window._setPgn(this.value)">${et(pgnVal)}</textarea><button onclick="window._imp()" class="mt-2 bg-green-600 px-4 py-1 rounded-lg text-sm font-bold hover:bg-green-500 transition">Import & Replay</button></div><div class="scroll-spacer"></div>`;
+}
+if(r!=='LOCAL'){
+html+=`<div class="draw-resign-row"><button class="resign-btn ${g.win?'v-hidden':''}" onclick="window._resign()">Resign Game</button><button class="draw-btn ${g.win||!drawBtnLabel()?'v-hidden':''}" onclick="window._offer()">${drawBtnLabel()||'Offer Draw'}</button><button class="rematch-btn ${!g.win?'v-hidden':''}" onclick="window._rematch()">${rematchBtnLabel()}</button></div>`;
+}
+html+=`</div>`;
+}
+root.innerHTML=html;
+const exitBtn=document.getElementById('floating-exit-btn');
+if(exitBtn)exitBtn.style.display=(r||c)?'flex':'none';
+};
+window._copyId=copyId;
+window._join=join;
+window._mv=mv;
+window._imp=imp;
+window._cpgn=cpgn;
+window._resign=resign;
+window._offer=offer;
+window._rematch=rematch;
+window._focus=setFocus;
+window._theme=cycleTheme;
+window._setInId=v=>{inId=v};
+window._setPgn=v=>{pgnVal=v;if(rep){if(to){clearTimeout(to);to=null}rep=false}};
+p=new Peer(Math.random().toString(36).slice(2,6).toUpperCase());
+p.on('open',x=>{id=x;statusMsg='Room Created';const idEl=document.getElementById('my-id');if(idEl)idEl.value=id;const stEl=document.getElementById('status');if(stEl)stEl.textContent='Room Created'});
+p.on('connection',cn=>{cn.on('open',()=>{c=cn;r='X';render()});cn.on('data',x=>{handleIncoming(x)})});
+window.addEventListener('beforeunload',()=>{if(to)clearTimeout(to);if(p)p.destroy()});
+const settingsBtn=document.getElementById('floating-settings-btn');
+const settingsPanel=document.getElementById('settingsPanel');
+settingsBtn.innerHTML=GEAR;
+settingsBtn.addEventListener('click',()=>{if(settingsPanel.classList.contains('open')){settingsPanel.classList.remove('open');settingsBtn.innerHTML=GEAR}else{settingsPanel.classList.add('open');settingsBtn.innerHTML=CROSS}});
+document.getElementById('floating-exit-btn').addEventListener('click',()=>location.reload());
+const fa=document.querySelector('.floating-actions');
+if(matchMedia('(hover: none)').matches){
+document.addEventListener('focusin',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')){settingsPanel.classList.remove('open');settingsBtn.innerHTML=GEAR;fa.style.display='none'}});
+document.addEventListener('focusout',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'))setTimeout(()=>{const a=document.activeElement;if(!a||(a.tagName!=='INPUT'&&a.tagName!=='TEXTAREA'))fa.style.display=''},0)});
+}
+try{const saved=localStorage.getItem('ttt_theme');if(saved&&THEMES.includes(saved))applyTheme(saved)}catch(e){}
+render();
+})();
+</script></body></html>

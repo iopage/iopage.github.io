@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>Firing On Rails - Endless</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+*{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#070b12;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+#game-canvas{width:100%;height:100%;display:block;touch-action:none}
+#crosshair{position:absolute;top:50%;left:50%;width:14px;height:14px;margin-left:-7px;margin-top:-7px;pointer-events:none;z-index:20;transition:transform 0.05s ease, color 0.1s ease}
+#crosshair:before,#crosshair:after{content:'';position:absolute;background:rgba(255,255,255,0.95);box-shadow:0 0 6px rgba(0,225,255,0.8)}
+#crosshair:before{top:6px;left:-6px;width:26px;height:2px}
+#crosshair:after{top:-6px;left:6px;width:2px;height:26px}
+#crosshair.hit-marker:before,#crosshair.hit-marker:after{background:#ef4444;box-shadow:0 0 10px #ef4444}
+#mobile-controls{pointer-events:none}
+#joystick-base{width:120px;height:120px;background:rgba(15,23,42,0.75);border:2px solid rgba(245,158,11,0.6);border-radius:50%;position:absolute;bottom:24px;left:24px;touch-action:none;pointer-events:auto;z-index:30;backdrop-filter:blur(4px)}
+#joystick-thumb{width:50px;height:50px;background:linear-gradient(135deg,#f59e0b,#d97706);border-radius:50%;position:absolute;top:35px;left:35px;box-shadow:0 0 12px rgba(245,158,11,0.8);pointer-events:none}
+#mobile-action-buttons{position:absolute;bottom:24px;right:24px;z-index:40;pointer-events:auto}
+#mobile-action-buttons button{touch-action:none;-webkit-tap-highlight-color:transparent}
+#guard-status{transition:all .2s ease}
+.floating-text{position:absolute;pointer-events:none;font-weight:900;font-family:monospace;font-size:18px;animation:floatUp 0.8s ease-out forwards;z-index:25;text-shadow:0 0 6px rgba(0,0,0,0.8)}
+@keyframes floatUp{0%{opacity:1;transform:translate(-50%,0) scale(0.8)}50%{transform:translate(-50%,-25px) scale(1.2)}100%{opacity:0;transform:translate(-50%,-50px) scale(1)}}
+</style>
+</head>
+<body class="relative w-full h-full">
+<canvas id="game-canvas"></canvas>
+<div id="crosshair"></div>
+<div id="hud-popups" class="absolute inset-0 pointer-events-none z-20"></div>
+
+<div id="hud" class="absolute top-3 left-3 right-3 z-10 flex justify-between items-start pointer-events-none">
+  <div class="bg-slate-900/85 backdrop-blur border border-slate-700/80 p-3 rounded-xl shadow-2xl max-w-xs text-xs text-slate-200">
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <span class="font-black text-amber-400 text-sm tracking-wider uppercase drop-shadow">Subway Surfers 3D</span>
+      <span id="cam-badge" class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold">1ST POV</span>
+    </div>
+    <div class="hidden sm:block space-y-0.5 text-[11px] text-slate-300">
+      <div><strong class="text-amber-300">WASD / Stick:</strong> Move 360°</div>
+      <div><strong class="text-amber-300">Space / Jump:</strong> Jump</div>
+      <div><strong class="text-amber-300">Click / Shoot:</strong> Shoot Police</div>
+      <div><strong class="text-amber-300">V / POV:</strong> Switch View</div>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-1.5 items-end">
+    <div class="bg-slate-900/85 backdrop-blur border border-slate-700/80 px-3.5 py-1.5 rounded-xl text-xs font-bold text-amber-300 flex items-center gap-2 shadow-xl">
+      <span>COINS:</span><span id="coin-counter" class="text-white text-base font-mono font-black drop-shadow">0</span>
+    </div>
+    <div class="bg-slate-900/85 backdrop-blur border border-slate-700/80 px-3.5 py-1.5 rounded-xl text-xs font-bold text-cyan-300 flex items-center gap-2 shadow-xl">
+      <span>SCORE:</span><span id="score-counter" class="text-white text-base font-mono font-black drop-shadow">0</span>
+    </div>
+    <div id="guard-status" class="bg-amber-950/80 backdrop-blur border border-amber-500/40 px-3 py-1 rounded-lg text-[11px] font-semibold text-amber-400 flex items-center gap-1.5 shadow-lg">
+      <span id="guard-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+      <span id="guard-text">POLICE STARTS IN 10s</span>
+    </div>
+  </div>
+</div>
+
+<div id="mobile-controls" class="absolute inset-0 z-10 pointer-events-none hidden">
+  <div id="joystick-base"><div id="joystick-thumb"></div></div>
+  <div id="mobile-action-buttons" class="flex flex-col gap-3">
+    <button id="btn-shoot" class="w-16 h-16 rounded-full bg-red-600/90 active:bg-red-500 text-white font-bold border-2 border-red-400 shadow-xl flex items-center justify-center text-xl active:scale-95 transition">SHOOT</button>
+    <div class="flex gap-3">
+      <button id="btn-pov" class="w-14 h-14 rounded-full bg-slate-800/90 active:bg-slate-700 text-amber-400 font-bold border border-amber-500/50 shadow-xl flex items-center justify-center text-sm active:scale-95 transition">POV</button>
+      <button id="btn-jump" class="w-16 h-16 rounded-full bg-amber-500/90 active:bg-amber-400 text-slate-950 font-extrabold border-2 border-amber-300 shadow-xl flex items-center justify-center text-sm active:scale-95 transition">JUMP</button>
+    </div>
+  </div>
+</div>
+
+<div id="start-modal" class="absolute inset-0 z-30 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4">
+  <div class="text-center p-6 sm:p-8 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl max-w-md w-full">
+  <!-- <div class="w-16 h-16 bg-amber-500/10 text-amber-400 border border-amber-500/30 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl font-black">⚡</div> -->
+    <h1 class="text-2xl font-black text-white mb-2 tracking-wide uppercase">Firing on rails</h1>
+    <p class="text-xs sm:text-sm text-slate-400 mb-6">Run, jump, collect coins and avoid moving trains. You get a few seconds before the police start chasing you. Try to keep coins is to score ratio high.</p>
+    <button id="start-btn" class="w-full py-3.5 bg-amber-500 hover:bg-amber-400 active:scale-98 text-slate-950 font-black text-base rounded-xl transition shadow-lg shadow-amber-500/20">START GAME</button>
+  </div>
+</div>
+
+<div id="gameover-modal" class="absolute inset-0 z-30 bg-red-950/85 backdrop-blur-md flex flex-col items-center justify-center p-4 hidden">
+  <div class="text-center p-6 sm:p-8 bg-slate-900 border border-red-500/40 rounded-2xl shadow-2xl max-w-md w-full">
+    <div class="w-16 h-16 bg-red-500/10 text-red-400 border border-red-500/30 rounded-full flex items-center justify-center mx-auto mb-3 text-3xl font-black">!</div>
+    <h2 id="death-reason" class="text-2xl font-black text-red-400 mb-1 uppercase tracking-wide">YOU WERE CAUGHT!</h2>
+    <p class="text-xs text-slate-400 mb-4">Refresh if any problem is occurring</p>
+    <div class="bg-slate-950/60 rounded-xl p-4 mb-6 border border-slate-800 space-y-2 text-sm">
+      <div class="flex justify-between text-slate-300"><span>Coins Collected:</span><span id="final-coins" class="font-bold text-amber-400 font-mono">0</span></div>
+      <div class="flex justify-between text-slate-300"><span>Final Score:</span><span id="final-score" class="font-bold text-cyan-400 font-mono">0</span></div>
+    </div>
+    <button id="restart-btn" class="w-full py-3.5 bg-red-500 hover:bg-red-400 active:scale-98 text-white font-black text-base rounded-xl transition shadow-lg shadow-red-500/20">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+let scene,camera,renderer;
+let is1stPerson=true,isGameActive=false,isPointerLocked=false;
+const velocity=new THREE.Vector3();
+let moveForward=false,moveBackward=false,moveLeft=false,moveRight=false;
+let canJump=false;
+const GRAVITY=32,SPEED=16.5,JUMP_FORCE=13.5,POLICE_DELAY=10;
+
+const player={height:1.7,radius:.45,position:new THREE.Vector3(0,1.7,100),yaw:0,pitch:0,mesh:null,gunMesh:null,coins:0,score:0};
+const guard={position:new THREE.Vector3(0,1.7,112),mesh:null,speed:10.5,isAlive:true,respawnTimer:0,chaseTimer:POLICE_DELAY,isChasing:false};
+
+// ENDLESS GENERATION GLOBALS
+const CHUNK_SIZE = 120;
+const RENDER_DIST_AHEAD = 4;
+const RENDER_DIST_BEHIND = 2;
+let activeChunks = new Map();
+
+let movingTrains=[],staticColliders=[],coins=[];
+let isMobile=false;
+let joystickActive=false,joystickTouchId=null;
+let joystickVector={x:0,y:0};
+let touchLookId=null,lastTouchX=0,lastTouchY=0;
+let prevTime=performance.now();
+
+const canvas=document.getElementById('game-canvas');
+const startModal=document.getElementById('start-modal');
+const gameoverModal=document.getElementById('gameover-modal');
+
+const _quat=new THREE.Quaternion();
+const _euler=new THREE.Euler(0,0,0,'YXZ');
+const _yAxis=new THREE.Vector3(0,1,0);
+const _camOffset=new THREE.Vector3(0,2.4,5);
+const _lookTarget=new THREE.Vector3();
+const _playerBox=new THREE.Box3();
+const _trainBox=new THREE.Box3();
+const _coinBox=new THREE.Box3();
+const _forwardVec=new THREE.Vector3();
+const _sideVec=new THREE.Vector3();
+const _movement=new THREE.Vector3();
+const _moveStep=new THREE.Vector3();
+const _nextX=new THREE.Vector3();
+const _nextZ=new THREE.Vector3();
+const _nextY=new THREE.Vector3();
+const _dirToPlayer=new THREE.Vector3();
+const _upOffset=new THREE.Vector3(0,0.6,0);
+const _pitchAxis=new THREE.Vector3(1,0,0);
+
+const particles=[];
+let audioCtx=null;
+
+function initAudio(){
+  if(!audioCtx){
+    audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  }
+}
+
+function playSound(type){
+  if(!audioCtx) return;
+  if(audioCtx.state==='suspended') audioCtx.resume();
+  const now=audioCtx.currentTime;
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if(type==='coin'){
+    osc.type='sine';
+    osc.frequency.setValueAtTime(987.77,now);
+    osc.frequency.setValueAtTime(1318.51,now+0.07);
+    gain.gain.setValueAtTime(0.12,now);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+0.2);
+    osc.start(now);
+    osc.stop(now+0.2);
+  } else if(type==='jump'){
+    osc.type='triangle';
+    osc.frequency.setValueAtTime(160,now);
+    osc.frequency.exponentialRampToValueAtTime(380,now+0.12);
+    gain.gain.setValueAtTime(0.15,now);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+0.12);
+    osc.start(now);
+    osc.stop(now+0.12);
+  } else if(type==='shoot'){
+    osc.type='sawtooth';
+    osc.frequency.setValueAtTime(700,now);
+    osc.frequency.exponentialRampToValueAtTime(80,now+0.1);
+    gain.gain.setValueAtTime(0.2,now);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+0.1);
+    osc.start(now);
+    osc.stop(now+0.1);
+  } else if(type==='hit'){
+    osc.type='square';
+    osc.frequency.setValueAtTime(220,now);
+    osc.frequency.exponentialRampToValueAtTime(40,now+0.25);
+    gain.gain.setValueAtTime(0.25,now);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+0.25);
+    osc.start(now);
+    osc.stop(now+0.25);
+  } else if(type==='gameover'){
+    osc.type='sawtooth';
+    osc.frequency.setValueAtTime(320,now);
+    osc.frequency.exponentialRampToValueAtTime(50,now+0.5);
+    gain.gain.setValueAtTime(0.3,now);
+    gain.gain.exponentialRampToValueAtTime(0.001,now+0.5);
+    osc.start(now);
+    osc.stop(now+0.5);
+  }
+}
+
+function triggerParticleBurst(pos,color,count=12){
+  const geo=new THREE.SphereGeometry(0.08,4,4);
+  const mat=new THREE.MeshBasicMaterial({color:color});
+  for(let i=0;i<count;i++){
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.copy(pos);
+    const vel=new THREE.Vector3((Math.random()-.5)*8,(Math.random()*.5+.2)*8,(Math.random()-.5)*8);
+    scene.add(mesh);
+    particles.push({mesh,vel,life:0.4,maxLife:0.4});
+  }
+}
+
+function showPopupText(text,colorHex='#facc15'){
+  const hudContainer=document.getElementById('hud-popups');
+  const el=document.createElement('div');
+  el.className='floating-text';
+  el.style.color=colorHex;
+  el.style.left='50%';
+  el.style.top='45%';
+  el.textContent=text;
+  hudContainer.appendChild(el);
+  setTimeout(()=>el.remove(),800);
+}
+
+function init(){
+  isMobile=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+  if(isMobile)document.getElementById('mobile-controls').classList.remove('hidden');
+  
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x0a0f1d);
+  scene.fog=new THREE.FogExp2(0x0a0f1d,.007);
+  
+  camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,.1,1000);
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.2));
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.shadowMap.enabled=false;
+  
+  const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
+  scene.add(ambientLight);
+  
+  createPlayer();
+  createGuard();
+  
+  updateChunks(); // Start endless generation
+  
+  setupInputHandlers();
+  window.addEventListener('resize',onWindowResize);
+  animate();
+}
+
+// ==== ENDLESS CHUNK MANAGEMENT ====
+
+function updateChunks() {
+  // Player moves towards negative Z
+  const currentChunkZ = Math.floor(player.position.z / CHUNK_SIZE);
+  
+  // Generate chunks within render distance
+  for (let i = currentChunkZ + RENDER_DIST_BEHIND; i >= currentChunkZ - RENDER_DIST_AHEAD; i--) {
+    if (!activeChunks.has(i)) {
+      activeChunks.set(i, generateChunk(i));
+    }
+  }
+
+  // Cleanup chunks far behind or way too far ahead
+  for (let [index, chunkObj] of activeChunks.entries()) {
+    if (index > currentChunkZ + RENDER_DIST_BEHIND + 1 || index < currentChunkZ - RENDER_DIST_AHEAD - 1) {
+      removeChunk(chunkObj);
+      activeChunks.delete(index);
+    }
+  }
+}
+
+function generateChunk(chunkIndex) {
+  const chunkGroup = new THREE.Group();
+  const centerZ = chunkIndex * CHUNK_SIZE;
+
+  // Floor
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, CHUNK_SIZE), new THREE.MeshBasicMaterial({color:0x1b2333}));
+  floor.rotation.x = -Math.PI/2;
+  floor.position.set(0, 0, centerZ);
+  chunkGroup.add(floor);
+
+  // Walls
+  const wallMat = new THREE.MeshBasicMaterial({color:0x0f172a});
+  const wallL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 14, CHUNK_SIZE), wallMat);
+  wallL.position.set(-14, 7, centerZ);
+  chunkGroup.add(wallL);
+  addStaticCollider(wallL, chunkIndex);
+
+  const wallR = new THREE.Mesh(new THREE.BoxGeometry(1.5, 14, CHUNK_SIZE), wallMat);
+  wallR.position.set(14, 7, centerZ);
+  chunkGroup.add(wallR);
+  addStaticCollider(wallR, chunkIndex);
+
+  // Arches
+  const archMat = new THREE.MeshBasicMaterial({color:0x1e293b});
+  for(let dz = -CHUNK_SIZE/2 + 10; dz < CHUNK_SIZE/2; dz += 35) {
+    const archTop = new THREE.Mesh(new THREE.BoxGeometry(28, 0.5, 0.6), archMat);
+    archTop.position.set(0, 7.8, centerZ + dz);
+    chunkGroup.add(archTop);
+
+    const archLeft = new THREE.Mesh(new THREE.BoxGeometry(0.6, 14, 0.6), archMat);
+    archLeft.position.set(-13.5, 7, centerZ + dz);
+    chunkGroup.add(archLeft);
+
+    const archRight = new THREE.Mesh(new THREE.BoxGeometry(0.6, 14, 0.6), archMat);
+    archRight.position.set(13.5, 7, centerZ + dz);
+    chunkGroup.add(archRight);
+  }
+
+  // Rails
+  const lanes = [-7, 0, 7];
+  lanes.forEach(x => {
+    for(let dz = -CHUNK_SIZE/2; dz < CHUNK_SIZE/2; dz += 5) {
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(2.8, .15, .7), new THREE.MeshBasicMaterial({color:0x3b1a03}));
+      tie.position.set(x, .08, centerZ + dz);
+      chunkGroup.add(tie);
+    }
+    [-1, 1].forEach(rx => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(.14, .2, CHUNK_SIZE), new THREE.MeshBasicMaterial({color:0x94a3b8}));
+      rail.position.set(x + rx, .2, centerZ);
+      chunkGroup.add(rail);
+    });
+  });
+
+  // Starting safe platform or procedurally generate obstacles
+  if (chunkIndex === 0) {
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(6, 1.4, 140), new THREE.MeshBasicMaterial({color:0x334155}));
+    platform.position.set(-10, .7, centerZ + 50);
+    chunkGroup.add(platform);
+    addStaticCollider(platform, chunkIndex);
+  } else if (chunkIndex < 0) { // Only spawn obstacles ahead of start
+    spawnRandomObstacles(chunkGroup, chunkIndex, centerZ);
+  }
+
+  scene.add(chunkGroup);
+  return { group: chunkGroup, index: chunkIndex };
+}
+
+function spawnRandomObstacles(chunkGroup, chunkIndex, centerZ) {
+  const lanes = [-7, 0, 7];
+
+  for (let dz = -CHUNK_SIZE/2 + 20; dz < CHUNK_SIZE/2; dz += 40) {
+    const type = Math.random();
+    const lane = lanes[Math.floor(Math.random() * lanes.length)];
+
+    if (type < 0.3) {
+      const colors = [0xef4444, 0x3b82f6, 0x10b981];
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      spawnStaticTrain(lane, centerZ + dz, color, chunkIndex, chunkGroup);
+    } else if (type < 0.6) {
+      spawnHurdle(lane, centerZ + dz, chunkIndex, chunkGroup);
+    } else if (type < 0.8) {
+      // Train charging toward player (positive Z speed)
+      spawnMovingTrain(lane, centerZ + dz - 80, 25, chunkIndex, chunkGroup); 
+    }
+
+    if (Math.random() > 0.4) {
+      const coinLane = lanes[Math.floor(Math.random() * lanes.length)];
+      spawnCoinLine(coinLane, centerZ + dz - 10, centerZ + dz + 10, 1, chunkIndex, chunkGroup);
+    }
+  }
+}
+
+function removeChunk(chunkObj) {
+  scene.remove(chunkObj.group);
+  
+  // Dispose Geometries and Materials to prevent memory leaks
+  chunkObj.group.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+      else child.material.dispose();
+    }
+  });
+
+  // Cleanup Global References
+  for (let i = staticColliders.length - 1; i >= 0; i--) {
+    if (staticColliders[i].chunkIndex === chunkObj.index) staticColliders.splice(i, 1);
+  }
+  for (let i = movingTrains.length - 1; i >= 0; i--) {
+    if (movingTrains[i].chunkIndex === chunkObj.index) movingTrains.splice(i, 1);
+  }
+  for (let i = coins.length - 1; i >= 0; i--) {
+    if (coins[i].chunkIndex === chunkObj.index) coins.splice(i, 1);
+  }
+}
+
+// ==== SPAWN HELPERS MODIFIED FOR CHUNKS ====
+
+function spawnStaticTrain(x, z, colorHex, chunkIndex, chunkGroup){
+  const trainGroup=createDetailedTrainMesh(colorHex);
+  trainGroup.position.set(x,2.4,z);
+  chunkGroup.add(trainGroup);
+  
+  const colliderBox=new THREE.Mesh(new THREE.BoxGeometry(3.6,4.2,26));
+  colliderBox.position.set(x,2.4,z);
+  addStaticCollider(colliderBox, chunkIndex);
+}
+
+function spawnMovingTrain(x, startZ, speed, chunkIndex, chunkGroup){
+  const mesh=createDetailedTrainMesh(0xd97706);
+  mesh.position.set(x,2.4,startZ);
+  chunkGroup.add(mesh);
+  const box=new THREE.Box3();
+  // Set min/max to infinity so they travel smoothly without resetting until chunk dies
+  movingTrains.push({mesh, speed, minZ:-999999, maxZ:999999, box, chunkIndex});
+}
+
+function spawnHurdle(x, z, chunkIndex, chunkGroup){
+  const hurdle=new THREE.Mesh(new THREE.BoxGeometry(3.2,1.3,.3),new THREE.MeshBasicMaterial({color:0xb45309}));
+  hurdle.position.set(x,.65,z);
+  chunkGroup.add(hurdle);
+  addStaticCollider(hurdle, chunkIndex);
+}
+
+function spawnCoinLine(x, startZ, endZ, y=1, chunkIndex, chunkGroup){
+  const coinGeo=new THREE.CylinderGeometry(.35,.35,.1,16);
+  const coinMat=new THREE.MeshBasicMaterial({color:0xfacc15});
+  for(let z=startZ;z<=endZ;z+=3.5){
+    const coin=new THREE.Mesh(coinGeo,coinMat);
+    coin.rotation.x=Math.PI/2;
+    coin.position.set(x,y,z);
+    coin.chunkIndex = chunkIndex;
+    chunkGroup.add(coin);
+    coins.push(coin);
+  }
+}
+
+function addStaticCollider(mesh, chunkIndex = 0){
+  const box = new THREE.Box3().setFromObject(mesh);
+  box.chunkIndex = chunkIndex;
+  staticColliders.push(box);
+}
+
+// ==== UNCHANGED ASSETS/ENTITIES ====
+
+function createPlayer(){
+  const bodyGeo=new THREE.CylinderGeometry(player.radius,player.radius,player.height,12);
+  const bodyMat=new THREE.MeshBasicMaterial({color:0x38bdf8});
+  player.mesh=new THREE.Mesh(bodyGeo,bodyMat);
+  scene.add(player.mesh);
+  
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(.35,.15,.2),new THREE.MeshBasicMaterial({color:0x0f172a}));
+  visor.position.set(0,.5,-.4);
+  player.mesh.add(visor);
+  
+  const gunGroup=new THREE.Group();
+  const barrel=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.6),new THREE.MeshBasicMaterial({color:0x334155}));
+  barrel.position.set(0,0,-.3);
+  gunGroup.add(barrel);
+  
+  const handle=new THREE.Mesh(new THREE.BoxGeometry(.08,.2,.1),new THREE.MeshBasicMaterial({color:0x0f172a}));
+  handle.position.set(0,-.1,-.1);
+  gunGroup.add(handle);
+  
+  const laserGlow=new THREE.Mesh(new THREE.BoxGeometry(.04,.04,.2),new THREE.MeshBasicMaterial({color:0xef4444}));
+  laserGlow.position.set(.06,.04,-.35);
+  gunGroup.add(laserGlow);
+  
+  gunGroup.position.set(.25,-.22,-.45);
+  camera.add(gunGroup);
+  player.gunMesh=gunGroup;
+  scene.add(camera);
+}
+
+function createGuard(){
+  const guardGroup=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,1.8,12),new THREE.MeshBasicMaterial({color:0x1e3a8a}));
+  body.position.y=.9;
+  guardGroup.add(body);
+  
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.45,.4,.25,12),new THREE.MeshBasicMaterial({color:0x0f172a}));
+  cap.position.y=1.85;
+  guardGroup.add(cap);
+  
+  const badge=new THREE.Mesh(new THREE.BoxGeometry(.15,.15,.05),new THREE.MeshBasicMaterial({color:0xfacc15}));
+  badge.position.set(0,1.3,-.52);
+  guardGroup.add(badge);
+  
+  guard.mesh=guardGroup;
+  scene.add(guardGroup);
+}
+
+function createDetailedTrainMesh(colorHex){
+  const group=new THREE.Group();
+  const trainBody=new THREE.Mesh(new THREE.BoxGeometry(3.6,4.2,26),new THREE.MeshBasicMaterial({color:colorHex}));
+  group.add(trainBody);
+
+  const windowMat=new THREE.MeshBasicMaterial({color:0x93c5fd});
+  for(let z=-9;z<=9;z+=4.5){
+    const winL=new THREE.Mesh(new THREE.BoxGeometry(0.1,1.1,2.2),windowMat);
+    winL.position.set(-1.81,0.8,z);
+    group.add(winL);
+
+    const winR=new THREE.Mesh(new THREE.BoxGeometry(0.1,1.1,2.2),windowMat);
+    winR.position.set(1.81,0.8,z);
+    group.add(winR);
+  }
+
+  const headlightMat=new THREE.MeshBasicMaterial({color:0xfef08a});
+  const lightL=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.1),headlightMat);
+  lightL.position.set(-1.1,-0.8,13.01);
+  group.add(lightL);
+
+  const lightR=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.1),headlightMat);
+  lightR.position.set(1.1,-0.8,13.01);
+  group.add(lightR);
+
+  const taillightMat=new THREE.MeshBasicMaterial({color:0xef4444});
+  const tailL=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.1),taillightMat);
+  tailL.position.set(-1.1,-0.8,-13.01);
+  group.add(tailL);
+
+  const tailR=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.1),taillightMat);
+  tailR.position.set(1.1,-0.8,-13.01);
+  group.add(tailR);
+
+  return group;
+}
+
+function setupInputHandlers(){
+  document.getElementById('start-btn').addEventListener('click',()=>{initAudio();startGame();});
+  document.getElementById('restart-btn').addEventListener('click',()=>{initAudio();restartGame();});
+  
+  canvas.addEventListener('click',()=>{
+    initAudio();
+    if(!isMobile&&isGameActive&&!isPointerLocked)canvas.requestPointerLock();
+  });
+  
+  document.addEventListener('pointerlockchange',()=>{
+    isPointerLocked=document.pointerLockElement===canvas;
+  });
+  
+  document.addEventListener('mousemove',e=>{
+    if(!isPointerLocked)return;
+    player.yaw-=(e.movementX||0)*.0025;
+    player.pitch-=(e.movementY||0)*.0025;
+    player.pitch=Math.max(-Math.PI/2.2,Math.min(Math.PI/2.2,player.pitch));
+  });
+  
+  document.addEventListener('mousedown',e=>{
+    if(isPointerLocked&&e.button===0)shootWeapon();
+  });
+  
+  document.addEventListener('keydown',e=>{
+    if(!isGameActive)return;
+    switch(e.code){
+      case 'KeyW':case 'ArrowUp':e.preventDefault();moveForward=true;break;
+      case 'KeyS':case 'ArrowDown':e.preventDefault();moveBackward=true;break;
+      case 'KeyA':case 'ArrowLeft':e.preventDefault();moveLeft=true;break;
+      case 'KeyD':case 'ArrowRight':e.preventDefault();moveRight=true;break;
+      case 'Space':e.preventDefault();triggerJump();break;
+      case 'KeyV':e.preventDefault();toggleCamera();break;
+    }
+  });
+  
+  document.addEventListener('keyup',e=>{
+    switch(e.code){
+      case 'KeyW':case 'ArrowUp':moveForward=false;break;
+      case 'KeyS':case 'ArrowDown':moveBackward=false;break;
+      case 'KeyA':case 'ArrowLeft':moveLeft=false;break;
+      case 'KeyD':case 'ArrowRight':moveRight=false;break;
+    }
+  });
+  
+  const base=document.getElementById('joystick-base');
+  const thumb=document.getElementById('joystick-thumb');
+  
+  base.addEventListener('touchstart',e=>{
+    e.preventDefault();e.stopPropagation();
+    if(joystickTouchId!==null)return;
+    const touch=e.changedTouches[0];
+    joystickTouchId=touch.identifier;
+    joystickActive=true;
+    updateJoystick(touch,base,thumb);
+  },{passive:false});
+  
+  base.addEventListener('touchmove',e=>{
+    e.preventDefault();
+    if(!joystickActive)return;
+    for(const touch of e.changedTouches){
+      if(touch.identifier===joystickTouchId){
+        updateJoystick(touch,base,thumb);
+        break;
+      }
+    }
+  },{passive:false});
+  
+  base.addEventListener('touchend',resetJoystick,{passive:false});
+  base.addEventListener('touchcancel',resetJoystick,{passive:false});
+  
+  setupMobileButton('btn-jump',triggerJump);
+  setupMobileButton('btn-pov',toggleCamera);
+  setupMobileButton('btn-shoot',shootWeapon);
+  
+  canvas.addEventListener('touchstart',handleTouchLookStart,{passive:false});
+  canvas.addEventListener('touchmove',handleTouchLookMove,{passive:false});
+  canvas.addEventListener('touchend',handleTouchLookEnd,{passive:false});
+  canvas.addEventListener('touchcancel',handleTouchLookEnd,{passive:false});
+}
+
+function setupMobileButton(id,action){
+  const button=document.getElementById(id);
+  button.addEventListener('touchstart',e=>{
+    e.preventDefault();e.stopPropagation();
+    initAudio();
+    action();
+  },{passive:false});
+  button.addEventListener('touchend',e=>{
+    e.preventDefault();e.stopPropagation();
+  },{passive:false});
+}
+
+function updateJoystick(touch,base,thumb){
+  const rect=base.getBoundingClientRect();
+  const centerX=rect.left+rect.width/2;
+  const centerY=rect.top+rect.height/2;
+  let dx=touch.clientX-centerX;
+  let dy=touch.clientY-centerY;
+  const maxDist=45;
+  const dist=Math.sqrt(dx*dx+dy*dy);
+  if(dist>maxDist){
+    dx=dx/dist*maxDist;
+    dy=dy/dist*maxDist;
+  }
+  thumb.style.transform=`translate(${dx}px,${dy}px)`;
+  joystickVector.x=dx/maxDist;
+  joystickVector.y=dy/maxDist;
+}
+
+function resetJoystick(){
+  joystickActive=false;
+  joystickTouchId=null;
+  joystickVector.x=0;
+  joystickVector.y=0;
+  document.getElementById('joystick-thumb').style.transform='translate(0,0)';
+}
+
+function handleTouchLookStart(e){
+  if(!isGameActive)return;
+  e.preventDefault();
+  if(touchLookId!==null)return;
+  const touch=e.changedTouches[0];
+  const rect=canvas.getBoundingClientRect();
+  const y=touch.clientY-rect.top;
+  if(y<64||y>window.innerHeight-120)return;
+  touchLookId=touch.identifier;
+  lastTouchX=touch.clientX;
+  lastTouchY=touch.clientY;
+}
+
+function handleTouchLookMove(e){
+  if(touchLookId===null)return;
+  e.preventDefault();
+  for(const touch of e.changedTouches){
+    if(touch.identifier===touchLookId){
+      const dx=touch.clientX-lastTouchX;
+      const dy=touch.clientY-lastTouchY;
+      player.yaw-=dx*.005;
+      player.pitch-=dy*.005;
+      player.pitch=Math.max(-Math.PI/2.2,Math.min(Math.PI/2.2,player.pitch));
+      lastTouchX=touch.clientX;
+      lastTouchY=touch.clientY;
+      break;
+    }
+  }
+}
+
+function handleTouchLookEnd(e){
+  if(touchLookId===null)return;
+  e.preventDefault();
+  for(const touch of e.changedTouches){
+    if(touch.identifier===touchLookId){
+      touchLookId=null;
+      break;
+    }
+  }
+}
+
+function triggerJump(){
+  if(!isGameActive||!canJump)return;
+  velocity.y=JUMP_FORCE;
+  canJump=false;
+  playSound('jump');
+}
+
+function toggleCamera(){
+  is1stPerson=!is1stPerson;
+  const badge=document.getElementById('cam-badge');
+  const crosshair=document.getElementById('crosshair');
+  if(is1stPerson){
+    badge.textContent='1ST POV';
+    badge.className='bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold';
+    crosshair.style.display='block';
+  }else{
+    badge.textContent='3RD POV';
+    badge.className='bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold';
+    crosshair.style.display='none';
+  }
+}
+
+function shootWeapon(){
+  if(!isGameActive||!guard.isAlive||!guard.isChasing)return;
+  playSound('shoot');
+  
+  if(player.gunMesh){
+    player.gunMesh.position.z=-.35;
+    setTimeout(()=>{
+      if(player.gunMesh)player.gunMesh.position.z=-.45;
+    },80);
+  }
+  
+  const raycaster=new THREE.Raycaster();
+  raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  const intersects=raycaster.intersectObjects(guard.mesh.children,true);
+  
+  if(intersects.length>0){
+    playSound('hit');
+    triggerParticleBurst(guard.mesh.position,0xef4444,20);
+    
+    guard.isAlive=false;
+    guard.mesh.visible=false;
+    guard.respawnTimer=6;
+    player.score+=500;
+    
+    showPopupText('+500!','#ef4444');
+    
+    const crosshair=document.getElementById('crosshair');
+    crosshair.classList.add('hit-marker');
+    setTimeout(()=>crosshair.classList.remove('hit-marker'),150);
+    
+    document.getElementById('score-counter').textContent=player.score;
+    const statusText=document.getElementById('guard-text');
+    const statusBox=document.getElementById('guard-status');
+    statusText.textContent='+500!';
+    statusBox.className='bg-red-950/80 backdrop-blur border border-red-500/40 px-3 py-1 rounded-lg text-[11px] font-semibold text-red-400 flex items-center gap-1.5 shadow-lg';
+  }
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const time=performance.now();
+  const delta=Math.min((time-prevTime)/1000,.05);
+  prevTime=time;
+  
+  if(isGameActive){
+    updatePhysics(delta);
+    updateMovingTrains(delta);
+    updateGuardAI(delta);
+    updateCoins(delta);
+    updateParticles(delta);
+    updateChunks(); // Process chunk generation loop
+  }
+  
+  renderer.render(scene,camera);
+}
+
+function updateParticles(delta){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.life-=delta;
+    p.mesh.position.addScaledVector(p.vel,delta);
+    p.mesh.scale.setScalar(p.life/p.maxLife);
+    if(p.life<=0){
+      scene.remove(p.mesh);
+      particles.splice(i,1);
+    }
+  }
+}
+
+// ==== UNTOUCHED MOVEMENT MATH ====
+function updatePhysics(delta){
+  velocity.x-=velocity.x*10*delta;
+  velocity.z-=velocity.z*10*delta;
+  velocity.y-=GRAVITY*delta;
+  
+  let inputZ=Number(moveForward)-Number(moveBackward);
+  let inputX=Number(moveRight)-Number(moveLeft);
+  
+  if(joystickActive){
+    inputZ=-joystickVector.y;
+    inputX=joystickVector.x;
+  }
+  
+  const inputLength=Math.sqrt(inputX*inputX+inputZ*inputZ);
+  if(inputLength>1){
+    inputX/=inputLength;
+    inputZ/=inputLength;
+  }
+  
+  _forwardVec.set(0,0,-1).applyAxisAngle(_yAxis,player.yaw);
+  _sideVec.set(1,0,0).applyAxisAngle(_yAxis,player.yaw);
+  _movement.set(0,0,0);
+  _movement.addScaledVector(_forwardVec,inputZ).addScaledVector(_sideVec,inputX);
+  
+  if(_movement.lengthSq()>0){
+    _movement.normalize();
+    velocity.x-=_movement.x*SPEED*10*delta;
+    velocity.z-=_movement.z*SPEED*10*delta;
+  }
+  
+  _moveStep.set(-velocity.x*delta,0,-velocity.z*delta);
+  
+  _nextX.copy(player.position);
+  _nextX.x+=_moveStep.x;
+  if(!checkCollision(_nextX)){
+    player.position.x=_nextX.x;
+  }else{
+    velocity.x=0;
+  }
+  
+  _nextZ.copy(player.position);
+  _nextZ.z+=_moveStep.z;
+  if(!checkCollision(_nextZ)){
+    player.position.z=_nextZ.z;
+  }else{
+    velocity.z=0;
+  }
+  
+  player.position.x=THREE.MathUtils.clamp(player.position.x,-12.5,12.5);
+  // player.position.z=THREE.MathUtils.clamp(player.position.z,-245,245); // Z clamp removed to allow endless running
+  
+  _nextY.copy(player.position);
+  _nextY.y+=velocity.y*delta;
+  
+  let groundY=.85;
+  for(let i=0;i<staticColliders.length;i++){
+    const box=staticColliders[i];
+    const insideXZ=player.position.x>=box.min.x-player.radius&&player.position.x<=box.max.x+player.radius&&player.position.z>=box.min.z-player.radius&&player.position.z<=box.max.z+player.radius;
+    if(insideXZ){
+      const roofY=box.max.y+.85;
+      if(player.position.y>=roofY-.5&&roofY>groundY)groundY=roofY;
+    }
+  }
+  
+  for(let i=0;i<movingTrains.length;i++){
+    const train=movingTrains[i];
+    const box=train.box;
+    const insideXZ=player.position.x>=box.min.x-player.radius&&player.position.x<=box.max.x+player.radius&&player.position.z>=box.min.z-player.radius&&player.position.z<=box.max.z+player.radius;
+    if(insideXZ){
+      const roofY=box.max.y+.85;
+      if(player.position.y>=roofY-.5&&roofY>groundY)groundY=roofY;
+    }
+  }
+  
+  if(_nextY.y<=groundY){
+    velocity.y=0;
+    player.position.y=groundY;
+    canJump=true;
+  }else{
+    player.position.y=_nextY.y;
+    canJump=false;
+  }
+  
+  player.mesh.position.copy(player.position);
+  player.mesh.quaternion.setFromAxisAngle(_yAxis,player.yaw);
+  player.mesh.visible=!is1stPerson;
+  
+  if(is1stPerson){
+    camera.position.set(player.position.x,player.position.y+.6,player.position.z);
+    _euler.set(player.pitch,player.yaw,0,'YXZ');
+    _quat.setFromEuler(_euler);
+    camera.quaternion.copy(_quat);
+  }else{
+    _camOffset.set(0,2.4,5);
+    _camOffset.applyAxisAngle(_pitchAxis,player.pitch*.5);
+    _camOffset.applyAxisAngle(_yAxis,player.yaw);
+    camera.position.copy(player.position).add(_camOffset);
+    _lookTarget.copy(player.position).add(_upOffset);
+    camera.lookAt(_lookTarget);
+  }
+  
+  player.score+=Math.round(Math.abs(velocity.z*delta*2));
+  document.getElementById('score-counter').textContent=player.score;
+}
+
+function checkCollision(targetPos){
+  _playerBox.set(
+    new THREE.Vector3(targetPos.x-player.radius,targetPos.y-.85,targetPos.z-player.radius),
+    new THREE.Vector3(targetPos.x+player.radius,targetPos.y+.85,targetPos.z+player.radius)
+  );
+  
+  for(let i=0;i<staticColliders.length;i++){
+    const box=staticColliders[i];
+    if(_playerBox.intersectsBox(box)){
+      const playerBottom=targetPos.y-.85;
+      if(playerBottom<box.max.y-.3)return true;
+    }
+  }
+  return false;
+}
+
+function updateMovingTrains(delta){
+  _playerBox.set(
+    new THREE.Vector3(player.position.x-player.radius,player.position.y-.85,player.position.z-player.radius),
+    new THREE.Vector3(player.position.x+player.radius,player.position.y+.85,player.position.z+player.radius)
+  );
+  
+  for(let i=0;i<movingTrains.length;i++){
+    const train=movingTrains[i];
+    train.mesh.position.z+=train.speed*delta;
+    if(train.mesh.position.z>train.maxZ)train.mesh.position.z=train.minZ;
+    if(train.mesh.position.z<train.minZ)train.mesh.position.z=train.maxZ;
+    
+    train.box.setFromObject(train.mesh);
+    
+    if(_playerBox.intersectsBox(train.box)){
+      if(player.position.y-.85<train.box.max.y-.5)triggerGameOver('HIT BY A TRAIN!');
+    }
+  }
+}
+
+function updateGuardAI(delta){
+  if(!guard.isAlive){
+    guard.respawnTimer-=delta;
+    if(guard.respawnTimer<=0){
+      guard.isAlive=true;
+      guard.mesh.visible=true;
+      guard.position.copy(player.position);
+      guard.position.z+=20;
+      guard.position.x=THREE.MathUtils.clamp(guard.position.x,-10,10);
+      guard.chaseTimer=POLICE_DELAY;
+      guard.isChasing=false;
+      updateGuardStatus();
+    }
+    return;
+  }
+  
+  if(!guard.isChasing){
+    guard.chaseTimer-=delta;
+    if(guard.chaseTimer>0){
+      updateGuardStatus();
+      guard.mesh.position.copy(guard.position);
+      return;
+    }
+    guard.isChasing=true;
+    updateGuardStatus();
+  }
+  
+  _dirToPlayer.subVectors(player.position,guard.position);
+  _dirToPlayer.y=0;
+  const dist=_dirToPlayer.length();
+  
+  if(dist>.5){
+    _dirToPlayer.normalize();
+    guard.position.addScaledVector(_dirToPlayer,guard.speed*delta);
+  }
+  
+  guard.mesh.position.copy(guard.position);
+  guard.mesh.lookAt(player.position.x,guard.mesh.position.y+.9,player.position.z);
+  
+  if(dist<1.3&&player.position.y<2)triggerGameOver('THE POLICE CAUGHT YOU!');
+}
+
+function updateGuardStatus(){
+  const statusText=document.getElementById('guard-text');
+  const statusBox=document.getElementById('guard-status');
+  const dot=document.getElementById('guard-dot');
+  
+  if(!guard.isAlive){
+    statusText.textContent='Police Something';
+    return;
+  }
+  
+  if(!guard.isChasing){
+    const seconds=Math.ceil(guard.chaseTimer);
+    statusText.textContent=`POLICE STARTS IN ${seconds}s`;
+    statusBox.className='bg-amber-950/80 backdrop-blur border border-amber-500/40 px-3 py-1 rounded-lg text-[11px] font-semibold text-amber-400 flex items-center gap-1.5 shadow-lg';
+    dot.className='w-2 h-2 rounded-full bg-amber-400';
+  }else{
+    statusText.textContent='POLICE CHASING';
+    statusBox.className='bg-emerald-950/80 backdrop-blur border border-emerald-500/40 px-3 py-1 rounded-lg text-[11px] font-semibold text-emerald-400 flex items-center gap-1.5 shadow-lg';
+    dot.className='w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+  }
+}
+
+function updateCoins(delta){
+  _playerBox.set(
+    new THREE.Vector3(player.position.x-player.radius,player.position.y-.85,player.position.z-player.radius),
+    new THREE.Vector3(player.position.x+player.radius,player.position.y+.85,player.position.z+player.radius)
+  );
+  
+  for(let i=coins.length-1;i>=0;i--){
+    const coin=coins[i];
+    coin.rotation.z+=2.8*delta;
+    _coinBox.setFromObject(coin);
+    
+    if(_playerBox.intersectsBox(_coinBox)){
+      playSound('coin');
+      triggerParticleBurst(coin.position,0xfacc15,10);
+      showPopupText('+100','#facc15');
+      
+      coin.parent.remove(coin);
+      coins.splice(i,1);
+      player.coins++;
+      player.score+=100;
+      document.getElementById('coin-counter').textContent=player.coins;
+      document.getElementById('score-counter').textContent=player.score;
+    }
+  }
+}
+
+function startGame(){
+  startModal.classList.add('hidden');
+  isGameActive=true;
+  guard.chaseTimer=POLICE_DELAY;
+  guard.isChasing=false;
+  guard.isAlive=true;
+  updateGuardStatus();
+  if(!isMobile)canvas.requestPointerLock();
+}
+
+function triggerGameOver(reason){
+  if(!isGameActive)return;
+  playSound('gameover');
+  isGameActive=false;
+  if(document.pointerLockElement)document.exitPointerLock();
+  document.getElementById('death-reason').textContent=reason;
+  document.getElementById('final-coins').textContent=player.coins;
+  document.getElementById('final-score').textContent=player.score;
+  gameoverModal.classList.remove('hidden');
+}
+
+function restartGame(){
+  // Clear map to prevent overlap when jumping back to start
+  for (let [index, chunkObj] of activeChunks.entries()) {
+    removeChunk(chunkObj);
+  }
+  activeChunks.clear();
+  
+  player.position.set(0,1.7,100);
+  player.yaw=0;
+  player.pitch=0;
+  velocity.set(0,0,0);
+  moveForward=false;
+  moveBackward=false;
+  moveLeft=false;
+  moveRight=false;
+  resetJoystick();
+  touchLookId=null;
+  
+  player.coins=0;
+  player.score=0;
+  
+  guard.position.set(0,1.7,120);
+  guard.isAlive=true;
+  guard.mesh.visible=true;
+  guard.chaseTimer=POLICE_DELAY;
+  guard.isChasing=false;
+  guard.respawnTimer=0;
+  
+  document.getElementById('coin-counter').textContent='0';
+  document.getElementById('score-counter').textContent='0';
+  updateGuardStatus();
+  gameoverModal.classList.add('hidden');
+  
+  updateChunks(); // Generate initial zone based on reset position
+  isGameActive=true;
+  if(!isMobile)canvas.requestPointerLock();
+}
+
+function onWindowResize(){
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+}
+
+window.onload=init;
+</script>
+</body>
+</html>
