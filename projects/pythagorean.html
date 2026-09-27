@@ -87,8 +87,11 @@ main {
 
 <script>
 function pG() {
-  let a = Math.floor(Math.random()*13);
-  let b = Math.floor(Math.random()*10+1);
+  /* let a = Math.floor(Math.random()*13);
+  let b = Math.floor(Math.random()*10+1); */
+  let a = Math.floor(Math.random()*100) + 1;
+  let b = Math.floor(Math.random()*100) + 1;
+  if (a === b) b = (b % 100) + 1;
   let m = 2*a*b;
   let n = Math.abs(a**2-b**2);
   let x = (m<n) ? m : n;
