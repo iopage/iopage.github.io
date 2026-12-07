@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KeyPhone K105</title>
+<title>KeyPhone K105 - Keypad Phone Simulator</title>
 <style>
 :root{--s:1;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -91,7 +91,9 @@ body{background:radial-gradient(1200px 700px at 30% 20%,#2a2f3a 0%,#14171d 60%,#
 </div>
 <script>
 'use strict';
-const GAME_INDEX='https://iopage.github.io/staticpage/games.json';
+/* >>> Address of the all-in-one games index (JSON: {"1234":"game-file.json", ...}). Change it to your own host. <<< */
+const GAME_INDEX='https://YOUR-HOST/k105/games.json';
+/* =====================  BASICS  ===================== */
 const W=128,H=160,$=s=>document.querySelector(s);
 const cv=$('#lcd'),g=cv.getContext('2d');
 const PFX=(()=>{try{const q=new URLSearchParams(location.search).get('phone');return q?'kp'+q.replace(/\W/g,'')+'_':'kp_'}catch(e){return 'kp_'}})();
@@ -933,7 +935,7 @@ function glClear(code){DB.set('gp_'+code,{done:{},data:{}})}
 function glDelete(code){DB.set('g_'+code,null);try{localStorage.removeItem(PFX+'g_'+code);localStorage.removeItem(PFX+'gp_'+code)}catch(e){}
  DB.set('gl',glList().filter(c=>c!==code))}
 function glEntries(){return glList().map(c=>{const r=glRec(c);if(!r)return null;const p=glProg(c);
- return{t:r.name,v:r.leveled?(glDoneCount(r,p)+'/'+r.total):(p.sum||''),fn:()=>glPlay(c),clear:()=>glClear(c),del:()=>{glDelete(c)}}}).filter(Boolean)}
+ return{t:r.name,v:r.leveled?(glDoneCount(r,p)?'Done '+glDoneCount(r,p):''):(p.sum||''),fn:()=>glPlay(c),clear:()=>glClear(c),del:()=>{glDelete(c)}}}).filter(Boolean)}
 /* =====================  HELPERS  ===================== */
 function pick(title,opts,cur,fn){push(List({title:title,numbers:true,sel:Math.max(0,opts.findIndex(o=>o[1]===cur)),items:()=>opts.map(o=>({t:o[0],v:o[1]===cur?'*':'',fn:()=>{pop();fn(o[1])}}))}))}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
