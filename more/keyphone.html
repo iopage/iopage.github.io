@@ -91,9 +91,8 @@ body{background:radial-gradient(1200px 700px at 30% 20%,#2a2f3a 0%,#14171d 60%,#
 </div>
 <script>
 'use strict';
-/* >>> Address of the all-in-one games index (JSON: {"1234":"game-file.json", ...}). Change it to your own host. <<< */
-const GAME_INDEX='https://YOUR-HOST/k105/games.json';
-/* =====================  BASICS  ===================== */
+// games index: json that maps each 4-digit code to its game file
+const GAME_INDEX='https://iopage.github.io/staticpage/games.json';
 const W=128,H=160,$=s=>document.querySelector(s);
 const cv=$('#lcd'),g=cv.getContext('2d');
 const PFX=(()=>{try{const q=new URLSearchParams(location.search).get('phone');return q?'kp'+q.replace(/\W/g,'')+'_':'kp_'}catch(e){return 'kp_'}})();
@@ -103,7 +102,7 @@ const DB={get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON
 const FONT='10px "DejaVu Sans Mono","Liberation Mono","Courier New",monospace';
 const FONTB='bold 10px "DejaVu Sans Mono","Liberation Mono","Courier New",monospace';
 g.font=FONT;g.textBaseline='top';
-const CW=Math.max(5,Math.round(g.measureText('M').width));   // char width in px
+const CW=Math.max(5,Math.round(g.measureText('M').width));
 const THEMES=[
  {name:'Ocean',bg:'#dcedf8',bar:'#1f5f8b',fg:'#0b2a3f',hi:'#1f78b4',hit:'#ffffff',dim:'#6d8da3',acc:'#b9d9ee'},
  {name:'Classic green',bg:'#c5d8a4',bar:'#2f4a20',fg:'#16230c',hi:'#3d5a2a',hit:'#d7e8b4',dim:'#62784a',acc:'#aec78a'},
@@ -115,7 +114,7 @@ const DEF={num:'',airplane:false,theme:0,backlight:15,keyTones:true,profile:0,ho
 const SAVED=DB.get('settings',{});
 let S=Object.assign({},DEF,SAVED);
 ['sc','radio','hs'].forEach(k=>S[k]=Object.assign({},DEF[k],S[k]));
-S.alarms=Array.isArray(SAVED.alarms)?SAVED.alarms:((SAVED.alarm&&SAVED.alarm.on)?[{h:SAVED.alarm.h,m:SAVED.alarm.m,on:true}]:[]);      // up to 6 alarms; the old single alarm is carried over
+S.alarms=Array.isArray(SAVED.alarms)?SAVED.alarms:((SAVED.alarm&&SAVED.alarm.on)?[{h:SAVED.alarm.h,m:SAVED.alarm.m,on:true}]:[]);
 delete S.alarm;
 const save=()=>DB.set('settings',S);
 const T=()=>THEMES[S.theme]||THEMES[0];
@@ -127,8 +126,6 @@ function fmtTime(d,secs){let h=d.getHours(),m=pad2(d.getMinutes()),x='';
  return (S.hour24?pad2(h):h)+':'+m+(secs?':'+pad2(d.getSeconds()):'')+x}
 const fmtDate=d=>DAYS[d.getDay()]+' '+pad2(d.getDate())+' '+MONS[d.getMonth()];
 const fmtStamp=t=>{const d=new Date(t);return pad2(d.getDate())+'/'+pad2(d.getMonth()+1)+' '+fmtTime(d)};
-
-/* =====================  STATE  ===================== */
 let power=false,locked=false,torch=false,lastAct=Date.now(),lockHint=0,stack=[],toastMsg='',toastT=0,HOME=null,bootT=0;
 const cur=()=>stack[stack.length-1];
 function push(s){stack.push(s);s.onShow&&s.onShow()}
@@ -136,8 +133,6 @@ function pop(){const s=stack.pop();s&&s.onHide&&s.onHide();if(!stack.length)goHo
 function replace(s){const o=stack.pop();o&&o.onHide&&o.onHide();push(s)}
 function goHome(){while(stack.length){const s=stack.pop();s.onHide&&s.onHide()}push(HOME)}
 function toast(m,ms){toastMsg=m;toastT=ms||1400}
-
-/* =====================  AUDIO  ===================== */
 let AC=null;
 function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
 function tone(f,dur,vol,type,when){const a=ac();if(!a)return;const o=a.createOscillator(),gn=a.createGain(),t=a.currentTime+(when||0);
@@ -155,8 +150,6 @@ function msgTone(){const p=prof();if(p.tones&&p.ring)melody([[880,.1],[1175,.16]
 let vibTm=0;
 function vibrate(ms){const ph=$('#phone');ph.classList.add('vib');clearTimeout(vibTm);vibTm=setTimeout(()=>ph.classList.remove('vib'),ms);try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function setTorch(v){torch=v;$('#led').classList.toggle('on',v);toast(v?'Torch on':'Torch off')}
-
-/* =====================  DRAW HELPERS  ===================== */
 function txt(s,x,y,c,al,b){g.font=b?FONTB:FONT;g.fillStyle=c||T().fg;g.textAlign=al||'left';g.fillText(String(s),x,y)}
 function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
 function frame(x,y,w,h,c){g.strokeStyle=c;g.lineWidth=1;g.strokeRect(x+.5,y+.5,w-1,h-1)}
@@ -167,26 +160,24 @@ function wrapWords(s,n){const out=[];String(s).split('\n').forEach(par=>{let lin
 function chrome(s){const t=T();box(0,0,W,12,t.bar);
  const sig=!S.airplane&&S.num&&isOnline();
  if(S.airplane){g.fillStyle=t.hit;g.beginPath();g.moveTo(2,7);g.lineTo(15,2);g.lineTo(13,7);g.lineTo(16,10);g.lineTo(11,8.5);g.lineTo(6,10);g.closePath();g.fill()}
- else if(S.num){g.globalAlpha=sig?1:.4;for(let i=0;i<4;i++)box(3+i*3,9-i*2,2,2+i*2,t.hit);g.globalAlpha=1;      // no number (no SIM): no network symbol at all
+ else if(S.num){g.globalAlpha=sig?1:.4;for(let i=0;i<4;i++)box(3+i*3,9-i*2,2,2+i*2,t.hit);g.globalAlpha=1;
   if(!sig){g.strokeStyle='#ff9a8a';g.lineWidth=1.5;g.beginPath();g.moveTo(13,3);g.lineTo(19,9);g.moveTo(19,3);g.lineTo(13,9);g.stroke()}}
- let x=(S.airplane||S.num)?22:3;const ic=(f)=>{f(x);x+=10};      // without a network symbol the other icons move into its place
+ let x=(S.airplane||S.num)?22:3;const ic=(f)=>{f(x);x+=10};
  if(locked)ic(x=>{box(x,5,6,5,t.hit);g.strokeStyle=t.hit;g.strokeRect(x+1.5,2.5,3,3)});
  if(torch)ic(x=>{g.fillStyle='#ffe55c';g.beginPath();g.arc(x+3,6,3,0,7);g.fill()});
  if(S.alarms.some(a=>a.on))ic(x=>{g.strokeStyle=t.hit;g.beginPath();g.arc(x+3,6,3,0,7);g.stroke();box(x+3,4,1,3,t.hit)});
- if(radioOn&&!radioPaused)ic(x=>{g.fillStyle=t.hit;g.fillRect(x,4,8,6);g.fillStyle=t.bar;g.fillRect(x+1,5,3,4);g.fillRect(x+5,5,2,1);g.fillRect(x+5,7,2,1);g.strokeStyle=t.hit;g.lineWidth=1;g.beginPath();g.moveTo(x+6,4);g.lineTo(x+8,1);g.stroke()});      // shown only while the radio is playing (hidden when paused or off)
+ if(radioOn&&!radioPaused)ic(x=>{g.fillStyle=t.hit;g.fillRect(x,4,8,6);g.fillStyle=t.bar;g.fillRect(x+1,5,3,4);g.fillRect(x+5,5,2,1);g.fillRect(x+5,7,2,1);g.strokeStyle=t.hit;g.lineWidth=1;g.beginPath();g.moveTo(x+6,4);g.lineTo(x+8,1);g.stroke()});
  if(S.profile!==0)ic(x=>{box(x,5,3,4,t.hit);box(x+3,3,2,8,t.hit);g.strokeStyle='#ffb0a0';g.beginPath();g.moveTo(x-1,10);g.lineTo(x+7,2);g.stroke()});
  const d=new Date();txt(fmtTime(d),W-21,1,t.hit,'right');
  frame(W-18,3,14,7,t.hit);box(W-4,5,2,3,t.hit);for(let i=0;i<4;i++)box(W-17+i*3,4,2,5,t.hit);
  const sf=s.soft?s.soft():['','',''];let l=sf[0],c=sf[1],r=sf[2];
  if(locked&&!(s.isCall)){l=lockHint>0?'Unlock':'';c='';r=''}
  box(0,147,W,13,t.bar);txt(l||'',3,148,t.hit);txt(r||'',W-3,148,t.hit,'right');if(c)txt(c,W/2,148,t.hit,'center',true);
- if(s.dotL&&l&&!(locked&&!s.isCall)&&s.dotL()){g.fillStyle='#ff3b30';g.beginPath();g.arc(3+String(l).length*CW+4,152,2.7,0,7);g.fill()}}      // red dot beside the left soft key
+ if(s.dotL&&l&&!(locked&&!s.isCall)&&s.dotL()){g.fillStyle='#ff3b30';g.beginPath();g.arc(3+String(l).length*CW+4,152,2.7,0,7);g.fill()}}
 function tickBox(x,y,on,c){g.strokeStyle=c;g.lineWidth=1;g.strokeRect(x+.5,y+.5,9,9);if(on){g.lineWidth=1.8;g.beginPath();g.moveTo(x+2,y+5.5);g.lineTo(x+4.2,y+7.8);g.lineTo(x+8,y+2.2);g.stroke()}}
 function titleBar(s){box(0,13,W,13,T().acc);txt(fit(s,W-6),3,14,T().fg,'left',true)}
 function drawToast(){const w=Math.min(W-12,toastMsg.length*CW+14);const x=(W-w)/2,y=112;box(x,y,w,24,T().fg);box(x+1,y+1,w-2,22,T().bg);
  txt(fit(toastMsg,w-8),W/2,y+7,T().fg,'center',true)}
-
-/* =====================  COMPONENTS  ===================== */
 function List(o){
  const s={sel:o.sel||0,top:0,name:o.name||'list',title:o.title};
  const items=()=>typeof o.items==='function'?o.items():o.items;s.items=items;
@@ -229,8 +220,6 @@ function Notice(msg,ms,after){const s={name:'notice',t:ms||1300,full:false};
  s.draw=function(){wrapWords(msg,19).forEach((l,i,a)=>txt(l,W/2,68-(a.length*6)+i*12,T().fg,'center',true))};
  s.soft=()=>['','',''];s.tick=function(dt){s.t-=dt;if(s.t<=0){pop();after&&after()}};
  s.key=function(k){if(k==='end')return false;return true};return s}
-
-/* ---------- multi-tap text editor ---------- */
 const MT={'1':".,'?!-@:;/()&_\"1",'2':'abc2','3':'def3','4':'ghi4','5':'jkl5','6':'mno6','7':'pqrs7','8':'tuv8','9':'wxyz9'};
 const SYMS=". , ? ! ' \" - ( ) : ; @ / & _ + = % $ # * < > ~ ^ [ ] { } | \\ ` ".split(' ').concat([' ']);
 function Symbols(ins){let sel=0;const C=7,s={name:'symbols'};
@@ -272,7 +261,7 @@ function Editor(o){
    if(s.pend&&s.pend.k===k&&now-s.pend.t<1000){s.pend.i=(s.pend.i+1)%ch.length;s.pend.t=now;
     s.text=s.text.slice(0,s.pos-1)+cas(ch[s.pend.i])+s.text.slice(s.pos);return true}
    s.up=atStart();if(ins(cas(ch[0])))s.pend={k:k,i:0,t:now};return true}
-  if(k==='*'&&long&&numeric){if(s.pos>=1&&s.text.indexOf('P')<0&&/^[0-9]+$/.test(s.text))ins('P');return true}      // hold * after a digit types P
+  if(k==='*'&&long&&numeric){if(s.pos>=1&&s.text.indexOf('P')<0&&/^[0-9]+$/.test(s.text))ins('P');return true}
   if(k==='*'){if(numeric||s.mode==='123'){s.pend=null;ins('*')}else push(Symbols(c=>ins(c)));return true}
   if(k==='#'){if(numeric){ins('#')}else s.cycle();return true}
   if(k==='left'){s.pend=null;s.pos=Math.max(0,s.pos-1);return true}
@@ -285,16 +274,14 @@ function Editor(o){
   return false};
  return s}
 function Prompt(title,o){push(Editor(Object.assign({title:title,direct:true},o)))}
-
-/* =====================  INPUT ROUTER  ===================== */
-const held=new Set(),tm={},rep={},fired={},heldAt={},ptrKey={};      // ptrKey: which on-screen key each finger/mouse pointer is holding
+const held=new Set(),tm={},rep={},fired={},heldAt={},ptrKey={};
 const IMM=new Set(['up','down','left','right','ok','sl','call']);
 const NAV=new Set(['up','down','left','right']);
 function press(k){
- if(held.has(k))release(k,true);          // a hold whose release got lost (zoom, lost pointer, focus change): start afresh instead of ignoring the key forever
+ if(held.has(k))release(k,true);
  held.add(k);heldAt[k]=Date.now();lastAct=Date.now();setKeyEl(k,true);
  if(!power){if(k==='end')tm[k]=setTimeout(()=>{fired[k]=1;dispatch('end',true)},600);return}
- try{keyTone(k)}catch(e){}                 // a sound problem must never stop a key from working
+ try{keyTone(k)}catch(e){}
  const s=cur();if(s&&s.press&&!locked){try{s.press(k)}catch(e){console.error(e)}}
  if(IMM.has(k)){dispatch(k,false);if(NAV.has(k)&&!(s&&s.noRepeat))rep[k]=setTimeout(()=>{rep[k]=setInterval(()=>dispatch(k,false),95)},420)}
  else tm[k]=setTimeout(()=>{fired[k]=1;dispatch(k,true)},600)}
@@ -303,7 +290,7 @@ function release(k,silent){
  const s=cur();if(s&&s.release){try{s.release(k)}catch(e){console.error(e)}}
  if(!silent&&!IMM.has(k)&&!fired[k]&&power)dispatch(k,false);delete fired[k]}
 function releaseAll(){[...held].forEach(k=>release(k,true));for(const id in ptrKey)delete ptrKey[id];for(const c in kdown)delete kdown[c]}
-function syncKeys(){                       // every held key must still have a finger, mouse button or keyboard key behind it
+function syncKeys(){
  const live=new Set(Object.values(kdown).concat(Object.values(ptrKey)));const now=Date.now();
  [...held].forEach(k=>{if(!live.has(k)&&now-(heldAt[k]||0)>400)release(k,true)})}
 function dispatch(k,long){
@@ -317,8 +304,6 @@ function dispatch(k,long){
  if(k==='sr'&&!long&&stack.length>1)pop()}
 function lockKey(k){if(k==='sl'||k==='*'){if(lockHint>0){locked=false;lockHint=0;toast('Keypad unlocked');return}}lockHint=3500}
 function setKeyEl(k,on){const e=document.querySelector('[data-k="'+k+'"]');if(e)e.classList.toggle('dn',on)}
-
-/* build the keys */
 (function(){
  const ph=$('#phone'),dp=$('#dpad');
  const call='<svg viewBox="0 0 24 24"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>';
@@ -340,25 +325,25 @@ addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;let k=nu
  if(/^[0-9]$/.test(e.key))k=e.key;else if(KM[e.key])k=KM[e.key];else if(e.code==='NumpadMultiply')k='*';else if(e.code==='NumpadDivide')k='#';
  if(!k)return;e.preventDefault();if(e.repeat)return;kdown[e.code]=k;press(k)});
 addEventListener('keyup',e=>{const k=kdown[e.code];if(k){delete kdown[e.code];release(k)}});
-addEventListener('pointerup',e=>{const k=ptrKey[e.pointerId];if(k){delete ptrKey[e.pointerId];release(k)}},true);       // however the finger or mouse button comes up, the key comes up
+addEventListener('pointerup',e=>{const k=ptrKey[e.pointerId];if(k){delete ptrKey[e.pointerId];release(k)}},true);
 addEventListener('pointercancel',e=>{const k=ptrKey[e.pointerId];if(k){delete ptrKey[e.pointerId];release(k)}},true);
 addEventListener('blur',releaseAll);addEventListener('pagehide',releaseAll);addEventListener('resize',releaseAll);addEventListener('orientationchange',releaseAll);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
 function fitPhone(){const sw=(innerWidth-32)/320,sh=(innerHeight-24)/730;document.documentElement.style.setProperty('--s',Math.max(.35,Math.min(1.15,sw,sh)).toFixed(3))}
 addEventListener('resize',fitPhone);fitPhone();
-/* =====================  DATA  ===================== */
+
 const uid=()=>Math.random().toString(36).slice(2,8);
 const PRELOADED=['Aarav','Home','Mom','Office','Priya'];
 let contacts=DB.get('contacts',null)||PRELOADED.map((n,i)=>({id:'d'+i,n:n,p:''}));
 let calls=DB.get('calls',[]);
 let chats=DB.get('chats',{});
-try{localStorage.removeItem('kp_msgs')}catch(e){}                   // the old SMS store is gone
+try{localStorage.removeItem('kp_msgs')}catch(e){}
 const notif={missed:0};
 const saveC=()=>{contacts.sort((a,b)=>a.n.localeCompare(b.n));DB.set('contacts',contacts)};
 const saveChats=()=>DB.set('chats',chats);
 const norm=n=>String(n).toUpperCase().replace(/[\s-]/g,'');
 const OLDPRE=['9876500011','9876500022','9876500033','8876500044','7876500055','0112345000','0224567890'];
-contacts.forEach(c=>{if(!c.id)c.id=uid();if(OLDPRE.indexOf(c.p)>=0)c.p='';delete c.dummy});   // old preloaded numbers -> contacts without a number
+contacts.forEach(c=>{if(!c.id)c.id=uid();if(OLDPRE.indexOf(c.p)>=0)c.p='';delete c.dummy});
 const keyOf=c=>c.p?norm(c.p):'id:'+c.id;
 const byAddr=a=>{a=String(a||'');if(!a)return null;if(a.indexOf('id:')===0)return contacts.find(c=>'id:'+c.id===a)||null;return contacts.find(c=>c.p&&norm(c.p)===norm(a))||null};
 const nameOf=a=>{if(S.num&&norm(a)===S.num)return 'You';const c=byAddr(a);return c?c.n:null};
@@ -366,8 +351,6 @@ const showAddr=a=>String(a||'').indexOf('id:')===0?'':String(a||'');
 const addrLabel=a=>nameOf(a)||showAddr(a)||'Unknown';
 const unread=()=>Object.keys(chats).reduce((n,k)=>n+(chats[k].u||0),0);
 saveC();
-
-/* =====================  ICONS + MAIN MENU  ===================== */
 function icon(i,cx,cy,c,cut){g.fillStyle=c;g.strokeStyle=c;g.lineWidth=2;g.lineCap='butt';
  const P=a=>{g.beginPath();a.forEach((p,j)=>j?g.lineTo(cx+p[0],cy+p[1]):g.moveTo(cx+p[0],cy+p[1]));g.closePath()};
  if(i===0){g.beginPath();g.arc(cx,cy-5,4.5,0,7);g.fill();g.beginPath();g.arc(cx,cy+10,9,Math.PI,0);g.fill()}
@@ -383,7 +366,7 @@ function icon(i,cx,cy,c,cut){g.fillStyle=c;g.strokeStyle=c;g.lineWidth=2;g.lineC
  else if(i===10){g.fillRect(cx-9,cy-10,18,20);g.fillStyle=cut;g.fillRect(cx-6,cy-7,12,5);for(let r=0;r<2;r++)for(let q=0;q<3;q++)g.fillRect(cx-6+q*5,cy+r*5,3,3)}
  else{g.fillRect(cx-8,cy-10,16,20);g.fillStyle=cut;for(let r=0;r<4;r++)g.fillRect(cx-5,cy-6+r*4,10,1.5);g.fillStyle=c;g.fillRect(cx-6,cy-12,2,4);g.fillRect(cx-1,cy-12,2,4);g.fillRect(cx+4,cy-12,2,4)}}
 const MENU=[['Calculator',()=>openCalc(),10],['Call log',()=>openCallMenu(),2],['Chat',()=>openChat(),1],['Contacts',()=>openContacts(),0],['FM Radio',()=>openRadio(),4],
- ['Games',()=>openGames(),3],['Memo',()=>openMemo(),9],['Organizer',()=>openOrganizer(),5],['Settings',()=>openSettings(),7],['Torch',()=>setTorch(!torch),8]];      // alphabetical
+ ['Games',()=>openGames(),3],['Memo',()=>openMemo(),9],['Organizer',()=>openOrganizer(),5],['Settings',()=>openSettings(),7],['Torch',()=>setTorch(!torch),8]];
 function openMenu(sel){const s={name:'menu',sel:sel||0,top:0};const N=MENU.length;
  s.draw=function(){const t=T();titleBar(MENU[s.sel][0]+(MENU[s.sel][0]==='Torch'?(torch?' (on)':' (off)'):''));
   const r=Math.floor(s.sel/3);if(r<s.top)s.top=r;if(r>s.top+2)s.top=r-2;
@@ -399,11 +382,9 @@ function openMenu(sel){const s={name:'menu',sel:sel||0,top:0};const N=MENU.lengt
   else if(k==='sr')pop();
   else if(/^[0-9]$/.test(k)){const i=k==='0'?9:+k-1;if(i<N){s.sel=i;MENU[i][1]()}}else return false;return true};
  push(s)}
-
-/* =====================  HOME SCREEN  ===================== */
 const SCUTS={torch:['Torch',()=>setTorch(!torch)],contacts:['Contacts',()=>openContacts()],chat:['Chat',()=>openChat()],profiles:['Profiles',()=>openProfiles()],
  calls:['Call log',()=>openCallLog('all')],alarm:['Alarm',()=>openAlarm()],radio:['FM Radio',()=>openRadio()],games:['Games',()=>openGames()],menu:['Main menu',()=>openMenu()]};
-Object.keys(S.sc).forEach(k=>{if(!SCUTS[S.sc[k]])S.sc[k]='chat'});     // old Write message / Inbox shortcuts -> Chat
+Object.keys(S.sc).forEach(k=>{if(!SCUTS[S.sc[k]])S.sc[k]='chat'});
 function lockPhone(){goHome();locked=true;lockHint=0;toast('Keypad locked')}
 function toggleSilent(){S.profile=S.profile===1?0:1;save();toast(prof().n+' profile');vibrate(120)}
 function homeNotes(){const L=[];if(notif.missed)L.push([notif.missed+' missed call'+(notif.missed>1?'s':''),'m']);const u=unread();if(u)L.push([u+' new chat message'+(u>1?'s':''),'i']);
@@ -429,10 +410,8 @@ HOME={name:'home',
   if(k==='call'){openCallLog('all');return true}
   if(NAV.has(k)){const f=SCUTS[S.sc[k]];f&&f[1]();return true}
   return k==='end'}};
-
-/* =====================  DIALER + CALLS  ===================== */
 function runCode(n){
- const gm=/^#314(\d{4})#(\d{0,2})(\*?)$/.exec(n);if(gm){gameCode(gm[1],gm[2],gm[3]);return true}      // #314<code># game downloads
+ const gm=/^#314(\d{4})#(\d{0,2})(\*?)$/.exec(n);if(gm){gameCode(gm[1],gm[2],gm[3]);return true}
  if(n==='*#06#'){push(Info('IMEI',['IMEI 1','351234560000014','','IMEI 2','351234560000022']));return true}
  if(n==='*#0000#'){push(Info('Software',['KeyPhone K105','SW v1.0.3','HW rev B','Build 2026-11-12']));return true}
  if(/^[*#]/.test(n)){push(Notice('Connection problem or invalid MMI code',1800));return true}return false}
@@ -445,7 +424,7 @@ function openDialer(first){let num=first||'';const s={name:'dialer'};s.getNum=()
  s.soft=()=>['Options','',num.length?'Clear':'Back'];
  s.key=function(k,long){
   if(/^[0-9*#]$/.test(k)){if(num.length>=24)return true;
-   if(long&&k==='*'){if(num.length>=1&&num.indexOf('P')<0&&!/[*#+]/.test(num))num+='P';return true}      // hold * after a digit types P
+   if(long&&k==='*'){if(num.length>=1&&num.indexOf('P')<0&&!/[*#+]/.test(num))num+='P';return true}
    num+=(long&&k==='0')?'+':k;return true}
   if(k==='call'){if(!num)return true;pop();startCall(num);return true}
   if(k==='sr'){if(long||num.length<=1){pop();return true}num=num.slice(0,-1);return true}
@@ -455,8 +434,6 @@ function openDialer(first){let num=first||'';const s={name:'dialer'};s.getNum=()
    ...(S.num?[{t:'Chat',fn:()=>{pop();chatWithNumber(num)}}]:[])]}));return true}
   return false};
  push(s)}
-
-/* =====================  CALL LOG  ===================== */
 function openCallMenu(){push(List({title:'Call log',numbers:true,items:()=>[
  {t:'Missed calls',v:notif.missed||'',fn:()=>openCallLog('m')},{t:'Received calls',fn:()=>openCallLog('r')},{t:'Dialed calls',fn:()=>openCallLog('d')},{t:'All calls',fn:()=>openCallLog('all')},
  {t:'Clear call log',fn:()=>push(Confirm('Clear all calls?',()=>{calls=[];DB.set('calls',calls);notif.missed=0;toast('Call log cleared')}))}]}))}
@@ -467,14 +444,12 @@ function openCallLog(kind){const N={all:'All calls',m:'Missed calls',r:'Received
   onSL:s=>{const e=list()[s.sel];if(e)startCall(e.n)},
   extra:(k,l,s)=>{if(k==='call'){const e=list()[s.sel];if(e)startCall(e.n);return true}return false}});
  s.onShow=function(){if(kind==='m'||kind==='all')notif.missed=0};push(s)}
-
-/* =====================  CONTACTS  ===================== */
 const ME=()=>({n:'You',p:S.num||'',me:true,id:'me'});
-const allC=()=>S.num?[ME()].concat(contacts):contacts.slice();          // "You" only exists once a number has been received
+const allC=()=>S.num?[ME()].concat(contacts):contacts.slice();
 function openContacts(pick){
  const list=()=>allC().filter(c=>!(pick&&c.me));
  const s=List({title:'Contacts',softL:pick?'Select':'Options',items:()=>list().map(c=>({t:c.n,v:c.me?'':(c.sd?'#'+c.sd:''),c:c,
-   fn:()=>{if(pick){pop();pick(c)}else if(c.me)push(viewContact(c));else startCall(keyOf(c),c.n)}})),          // OK = call
+   fn:()=>{if(pick){pop();pick(c)}else if(c.me)push(viewContact(c));else startCall(keyOf(c),c.n)}})),
   onSL:s=>{if(pick){s.act();return}contactOptions(list()[s.sel])},
   digit:(k,s)=>{const L=MT[k]?MT[k].replace(/[^a-z]/g,''):'';const i=list().findIndex(c=>L.indexOf(c.n[0].toLowerCase())>=0);if(i>=0)s.sel=i;return true},
   extra:(k,l,s)=>{const c=list()[s.sel];if(k==='call'&&c){if(c.me)toast('That is your own number');else startCall(keyOf(c),c.n);return true}return false}});
@@ -486,7 +461,7 @@ function contactOptions(c){push(List({title:'Options',numbers:true,items:()=>{co
   if(c.p)it.push({t:'View',fn:()=>{pop();push(viewContact(c))}});
   it.push({t:'Call',fn:()=>{pop();startCall(keyOf(c),c.n)}},...(S.num?[{t:'Chat',fn:()=>{pop();openThreadFor(c)}}]:[]),
    {t:'Edit name',fn:()=>{pop();Prompt('Name',{text:c.n,max:16,onOK:v=>{if(v.trim()){c.n=v.trim();saveC();toast('Saved')}}})}},
-   ...(c.p?[{t:'Edit number',fn:()=>{pop();editNumber(c)}}]:[]),          // contacts without a number have nothing to edit
+   ...(c.p?[{t:'Edit number',fn:()=>{pop();editNumber(c)}}]:[]),
    {t:'Delete',fn:()=>{pop();push(Confirm('Delete '+c.n+'?',()=>{contacts.splice(contacts.indexOf(c),1);if(!c.p)delete chats['id:'+c.id];saveC();saveChats();toast('Contact deleted');while(cur()&&cur().name==='view')pop()}))}},
    {t:'Select to delete',fn:()=>{pop();contactSelect()}},
    {t:'Speed dial',fn:()=>{pop();speedDial(c)}})}
@@ -494,7 +469,7 @@ function contactOptions(c){push(List({title:'Options',numbers:true,items:()=>{co
 function contactSelect(){push(SelectList({title:'Select contacts',mode:'seldel',noun:'contact',empty:'<No contacts>',items:()=>contacts.map(c=>({id:c.id,t:c.n})),
  onDelete:ids=>{contacts=contacts.filter(c=>{if(ids.indexOf(c.id)<0)return true;if(!c.p)delete chats['id:'+c.id];return false});saveC();saveChats()}}))}
 function editNumber(c){Prompt('Number',{text:c.p||'',numeric:true,max:15,hint:'Hold * for P',onOK:v=>{v=norm(v);
- if(!v){toast('Enter a number');return}                                    // any number may be saved, even an invalid one
+ if(!v){toast('Enter a number');return}
  const old='id:'+c.id;c.p=v;if(chats[old]&&!chats[v]){chats[v]=chats[old];chats[v].k=v;delete chats[old];saveChats()}saveC();toast('Saved')}})}
 function addContact(num){Prompt('New contact: name',{max:16,hint:'Name',onOK:n=>{if(!n.trim()){toast('Name required');return}askContactNumber(n.trim(),num||'')}})}
 function askContactNumber(n,text){Prompt('Number',{text:text,numeric:true,max:15,hint:'Hold * for P',onOK:p=>{p=norm(p);
@@ -507,17 +482,15 @@ function viewContact(c){const s={name:'view'};
  s.soft=()=>c.me?['','','Back']:['Options','Call','Back'];
  s.key=function(k){if(c.me){if(k==='sr'){pop();return true}return k==='sl'||k==='ok'||k==='call'}
   if(k==='sl'){contactOptions(c);return true}if(k==='ok'||k==='call'){startCall(keyOf(c),c.n);return true}if(k==='sr'){pop();return true}return false};return s}
-
-/* =====================  PROFILES  ===================== */
 function openProfiles(){push(List({title:'Profiles',numbers:true,items:()=>PROFILES.map((p,i)=>({t:p.n,v:i===S.profile?'*':'',fn:()=>{S.profile=i;save();toast(p.n+' activated');pop()}}))}))}
-/* =====================  NETWORK (PeerJS)  ===================== */
+
 const NET={peer:null,state:'idle',errL:new Set(),busy:false,linkIn:null,local:null,mc:null,au:null};
-const PID=n=>'keyphone-'+n;                       // namespaced peer id
+const PID=n=>'keyphone-'+n;
 const normNum=n=>String(n).toUpperCase().replace(/[\s-]/g,'');
-// number format: 10 characters, first is 6/7/8/9, exactly one P (never first), the other eight are digits
+// number format: 10 characters, first is 6-9, exactly one P (never first), the rest digits
 const validNum=d=>/^[6-9]\d*P\d*$/.test(d)&&d.length===10;
 const genNum=()=>{const dg=()=>Math.floor(Math.random()*10);const rest=[];for(let i=0;i<8;i++)rest.push(dg());rest.splice(Math.floor(Math.random()*9),0,'P');return '6789'[Math.floor(Math.random()*4)]+rest.join('')};
-if(S.num&&!validNum(S.num)){S.num='';save()}      // numbers from the old all-digit format are dropped; get a new one
+if(S.num&&!validNum(S.num)){S.num='';save()}
 function isOnline(){return !!(NET.state==='online'&&NET.peer&&!NET.peer.disconnected&&!NET.peer.destroyed&&navigator.onLine)}
 function netStatus(){if(!S.num)return 'No SIM';if(S.airplane)return 'Airplane mode';if(isOnline())return 'Connected';if(!navigator.onLine)return 'Offline';return (NET.state==='connecting'||NET.state==='loading')?'Connecting...':'No connection'}
 function loadPeerLib(){return new Promise((res,rej)=>{if(window.Peer)return res();const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
@@ -553,8 +526,6 @@ function doGetNumber(){
    if(r==='ok'){S.num=num;save();fin(()=>{shown();push(Info('Number received',['Your number is','',num,'','Share it so others','can call or chat.']))})}
    else if(r==='unavailable-id'&&tries<10)go();
    else fin(()=>push(Notice('Could not get a number. Try later',2400)))})};go()}).catch(()=>fin(()=>push(Notice('No connection',2000))))}
-
-/* ---------- audio between phones ---------- */
 function netSilent(){const a=ac();return a.createMediaStreamDestination().stream}
 function netMic(){const g=navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?navigator.mediaDevices.getUserMedia({audio:true}):Promise.reject();
  return g.catch(()=>{toast('Microphone blocked');return netSilent()})}
@@ -562,8 +533,6 @@ function playRemote(st){if(!NET.au)NET.au=new Audio();NET.au.srcObject=st;NET.au
 function netStopMedia(){try{NET.local&&NET.local.getTracks().forEach(t=>t.stop())}catch(e){}NET.local=null;try{NET.mc&&NET.mc.close()}catch(e){}NET.mc=null;
  if(NET.au){try{NET.au.pause()}catch(e){}NET.au.srcObject=null}}
 function onMedia(mc){if(!NET.busy){try{mc.close()}catch(e){}return}NET.mc=mc;mc.on('stream',playRemote);mc.answer(NET.local||netSilent())}
-
-/* ---------- chat: availability check and message delivery ---------- */
 function netPing(d,cb){
  if(!validNum(d)||!S.num||S.airplane||!isOnline()||d===S.num){cb('unavailable');return}
  let done=false,c=null,to;const id=PID(d);
@@ -573,7 +542,7 @@ function netPing(d,cb){
  try{c=NET.peer.connect(id,{reliable:true})}catch(e){fin('unavailable');return}
  to=setTimeout(()=>fin('unavailable'),7000);
  c.on('open',()=>{try{c.send({t:'ping'})}catch(e){fin('unavailable')}});
- c.on('data',m=>{if(m&&m.t==='pong')fin((m.s==='ok'||m.s==='off')?'online':'unavailable')});   // a switched-off phone still takes the message (saved silently)
+ c.on('data',m=>{if(m&&m.t==='pong')fin((m.s==='ok'||m.s==='off')?'online':'unavailable')});
  c.on('close',()=>fin('unavailable'))}
 function netChat(d,text){
  if(!validNum(d)||!S.num||S.airplane||!isOnline()||d===S.num)return;
@@ -581,20 +550,16 @@ function netChat(d,text){
  const shut=()=>{try{c.close()}catch(e){}};const to=setTimeout(shut,8000);
  c.on('open',()=>{try{c.send({t:'chat',from:S.num,x:text})}catch(e){shut()}});
  c.on('data',m=>{if(m&&m.t==='ack'){clearTimeout(to);setTimeout(shut,200)}})}
-
-/* ---------- calls that reach a phone that cannot take them ---------- */
-function missedCall(num){if(!validNum(num))return;calls.unshift({k:'m',n:num,t:Date.now(),d:0});calls=calls.slice(0,40);DB.set('calls',calls);notif.missed++}      // busy on another call: silently logged as missed
+function missedCall(num){if(!validNum(num))return;calls.unshift({k:'m',n:num,t:Date.now(),d:0});calls=calls.slice(0,40);DB.set('calls',calls);notif.missed++}
 const ALERT='K105ALERT';let alertQ=DB.get('alerts',[]);
 function alertCall(num,wait){if(!validNum(num)||!S.num)return;const x='You received a call from '+num+' when your device was unreachable';
- if(wait){alertQ.push({x:x});DB.set('alerts',alertQ)}else chatReceive(ALERT,x)}       // switched off: saved at once, silently. Airplane mode: delivered when the network is back
+ if(wait){alertQ.push({x:x});DB.set('alerts',alertQ)}else chatReceive(ALERT,x)}   // switched off: saved at once. airplane mode: delivered when the network is back
 function deliverAlerts(){if(S.airplane||!power||!alertQ.length)return;const q=alertQ;alertQ=[];DB.set('alerts',alertQ);q.forEach(a=>chatReceive(ALERT,a.x))}
-
-/* ---------- callee side: someone is calling me ---------- */
 function onConn(c){
  c.on('data',m=>{if(!m||!m.t)return;
   if(m.t==='ping'){c.send({t:'pong',s:S.airplane?'air':(!power?'off':'ok')});return}
   if(m.t==='chat'){if(S.airplane||!S.num)return;const f=normNum(m.from||'');if(!validNum(f)||f===S.num||typeof m.x!=='string'||!m.x)return;
-   chatReceive(f,m.x.slice(0,300));try{c.send({t:'ack'})}catch(e){}return}        // saved even if this phone is switched off
+   chatReceive(f,m.x.slice(0,300));try{c.send({t:'ack'})}catch(e){}return}
   if(m.t==='call'){
    const fr=normNum(m.from||'');
    if(!power){alertCall(fr,false);c.send({t:'st',s:'off'});return}
@@ -603,8 +568,6 @@ function onConn(c){
    c.send({t:'st',s:'ring'});NET.busy=true;push(CallScreen({num:normNum(m.from||''),dir:'in',net:true,link:c}));return}
   if(NET.linkIn&&NET.linkIn.link===c){const e={cancel:'cancel',end:'end'}[m.t];if(e)NET.linkIn.ev(e)}});
  c.on('close',()=>{if(NET.linkIn&&NET.linkIn.link===c)NET.linkIn.ev('lost')})}
-
-/* ---------- caller side ---------- */
 function netDial(d,ev){const id=PID(d),H={closed:false};
  if(!isOnline()){const tt=setTimeout(()=>ev('noconn'),700);H.close=()=>{H.closed=true;clearTimeout(tt)};H.send=()=>{};return H}
  let opened=false,to=null,c=null;H.micP=netMic();
@@ -620,10 +583,8 @@ function netDial(d,ev){const id=PID(d),H={closed:false};
   c.on('close',()=>{if(!H.closed)ev('lost')});
   to=setTimeout(()=>{if(!opened&&!H.closed)ev('unavail')},10000)}
  return H}
-
-/* =====================  CALLS  ===================== */
 function startCall(num,name){num=String(num).trim();if(!num)return;if(cur()&&cur().isCall)return;if(runCode(num))return;
- const dummy=num.indexOf('id:')===0;       // contact without a number: a dead call (no network, no mic, no sound); works without a number of your own and while offline
+ const dummy=num.indexOf('id:')===0;
  if(!S.num&&!dummy){push(Notice('No SIM inserted',1900));return}
  if(S.airplane){push(Notice('Airplane mode is on. Turn it off to call',2400));return}
  push(CallScreen({num:num,name:name||nameOf(num),dir:'out',net:!dummy,dummy:dummy}))}
@@ -632,10 +593,10 @@ const mmss=s=>pad2(Math.floor(s/60))+':'+pad2(s%60);
 function CallScreen(o){
  const s={name:'call',isCall:true,state:o.dir==='in'?'ringing':'dialing',t:0,connT:0,mute:false,spk:false,vol:3,volT:0,endT:0,msg:'',started:false,link:o.link||null};
  let H=null;
- const pk=()=>isDummyKey(o.num)?String(o.num):normNum(o.num);       // chat thread of the person on this call
+ const pk=()=>isDummyKey(o.num)?String(o.num):normNum(o.num);
  const peerU=()=>{const th=chats[pk()];return th?th.u||0:0};
  s.baseU=0;
- const peerDot=()=>{const u=peerU();if(u<s.baseU)s.baseU=u;return u>s.baseU};      // unread chat from this person, received since the call began or since the chat was last opened
+ const peerDot=()=>{const u=peerU();if(u<s.baseU)s.baseU=u;return u>s.baseU};
  s.dotL=()=>s.state!=='ended'&&!(o.dir==='in'&&s.state==='ringing')&&peerDot();
  const leave=()=>{if(cur()===s)pop();else{const i=stack.indexOf(s);if(i>=0){stack.splice(i,1);s.onHide&&s.onHide()}}};
  const nm=()=>o.name||nameOf(o.num);const dur=()=>Math.floor((s.t-s.connT)/1000);
@@ -691,11 +652,10 @@ function CallScreen(o){
   if(k==='down'){s.vol=Math.max(0,s.vol-1);s.volT=1200;if(NET.au)NET.au.volume=s.vol/5;return true}
   if(k==='sl'||k==='ok'){push(List({title:'Call options',numbers:true,items:()=>[
    {t:s.mute?'Unmute':'Mute',fn:()=>{s.mute=!s.mute;setMute();pop()}},{t:s.spk?'Speaker off':'Loudspeaker',fn:()=>{s.spk=!s.spk;pop()}},
-   ...(S.num?[{t:'Chat',dot:peerDot(),fn:()=>{pop();openThread(pk(),{call:true})}}]:[])]}));return true}          // no number: no Chat option
+   ...(S.num?[{t:'Chat',dot:peerDot(),fn:()=>{pop();openThread(pk(),{call:true})}}]:[])]}));return true}
   return true};
  return s}
 
-/* =====================  CHAT  ===================== */
 const isDummyKey=k=>String(k).indexOf('id:')===0;
 const thread=(k,make)=>{if(!chats[k]&&make)chats[k]={k:k,m:[],dr:'',u:0,last:Date.now()};return chats[k]};
 const chatList=()=>Object.keys(chats).map(k=>chats[k]).filter(t=>t.m.length||t.dr).sort((a,b)=>b.last-a.last);
@@ -704,10 +664,8 @@ function noNumberScreen(){const s={name:'chat-nonum'};
  s.draw=()=>{titleBar('Chat');wrapWords('Get a number to start chatting',19).forEach((l,i,a)=>txt(l,W/2,76-a.length*6+i*12,T().fg,'center',true))};
  s.soft=()=>['','','Back'];
  s.key=k=>{if(k==='sr'){pop();return true}return k==='sl'||k==='ok'||k==='call'};return s}
-function chatWithNumber(n){n=norm(n);if(!chatGate())return;if(n===S.num){toast('That is your own number');return}openThread(n)}      // any number may be chatted with, valid or not
+function chatWithNumber(n){n=norm(n);if(!chatGate())return;if(n===S.num){toast('That is your own number');return}openThread(n)}
 function openThreadFor(c){openThread(keyOf(c))}
-
-/* ---------- list with tick boxes (used by Chat, Contacts, Memo) ---------- */
 function SelectList(o){const sel=new Set();
  const del=()=>{if(!sel.size){toast('Nothing selected');return}
   push(Confirm('Delete '+sel.size+' '+o.noun+(sel.size>1?'s':'')+'?',()=>{o.onDelete([...sel]);sel.clear();pop();toast('Deleted')}))};
@@ -716,8 +674,6 @@ function SelectList(o){const sel=new Set();
   onSL:()=>{if(o.mode!=='sel'){del();return}
    push(List({title:'Options',numbers:true,items:[{t:'Delete selected',fn:()=>{pop();del()}},
     {t:'Mark all',fn:()=>{o.items().forEach(e=>sel.add(e.id));pop()}},{t:'Unmark all',fn:()=>{sel.clear();pop()}}]}))}})}
-
-/* ---------- chat list ---------- */
 function openChat(){if(!chatGate())return;
  push(List({title:'Chat',softL:'Options',softC:'Chat',softR:'Back',empty:'<No chats>',
   items:()=>chatList().map(t=>({t:addrLabel(t.k),v:t.dr?'[draft]':'',fn:()=>openThread(t.k)})),
@@ -730,8 +686,6 @@ function chatOptions(ls){const has=chatList().length>0;
  push(List({title:'Options',numbers:true,items:it}))}
 function chatSelect(mode){push(SelectList({title:mode==='sel'?'Select chats':'Delete chats',mode:mode,noun:'chat',empty:'<No chats>',
  items:()=>chatList().map(t=>({id:t.k,t:addrLabel(t.k)})),onDelete:ids=>{ids.forEach(k=>delete chats[k]);saveChats()}}))}
-
-/* ---------- new chat: number field on top, matching contacts below ---------- */
 const T9={};['2:abc','3:def','4:ghi','5:jkl','6:mno','7:pqrs','8:tuv','9:wxyz'].forEach(x=>x.slice(2).split('').forEach(ch=>T9[ch]=x[0]));
 const t9name=n=>String(n).toLowerCase().split('').map(c=>T9[c]||'').join('');
 function newChat(){let text='',sel=0,top=0;const s={name:'newchat'};const ROWS=8;
@@ -749,7 +703,7 @@ function newChat(){let text='',sel=0,top=0;const s={name:'newchat'};const ROWS=8
  s.key=function(k,long){const it=hits();
   if(k==='down'){if(sel<it.length)sel++;return true}
   if(k==='up'){if(sel>0)sel--;return true}
-  if(/^[0-9*#]$/.test(k)){if(sel!==0)return true;                                   // typing only works on the top field
+  if(/^[0-9*#]$/.test(k)){if(sel!==0)return true;
    if(k==='*'&&long){if(text.length>=1&&text.indexOf('P')<0&&text.length<15)text+='P';return true}
    if(/^[0-9]$/.test(k)&&text.length<15)text+=k;return true}
   if(k==='sr'){if(sel===0&&text){text=long?'':text.slice(0,-1);return true}pop();return true}
@@ -760,16 +714,14 @@ function newChat(){let text='',sel=0,top=0;const s={name:'newchat'};const ROWS=8
   return k==='sl'};
  s.dbg=()=>({text:text,sel:sel,hits:hits().map(c=>c.n)});
  push(s)}
-
-/* ---------- the chat itself ---------- */
 function unsentPrompt(ed,then){push(List({title:'Unsent message',softL:'Select',softR:'Cancel',items:[
  {t:'Save as draft',fn:()=>{pop();then()}},{t:'Discard',fn:()=>{ed.text='';ed.pos=0;pop();then()}}]}))}
-function openThread(key,opt){opt=opt||{};if(!S.num){push(noNumberScreen());return}      // chat needs a number of your own, for every contact
+function openThread(key,opt){opt=opt||{};if(!S.num){push(noNumberScreen());return}
  const th0=thread(key);if(th0){th0.u=0;saveChats()}
- const dummy=isDummyKey(key)||!validNum(key);       // preloaded contact or invalid number: the message goes nowhere, nothing comes back
+ const dummy=isDummyKey(key)||!validNum(key);
  const ed=Editor({max:300,text:(th0&&th0.dr)||''});
  let off=0,status=dummy?'online':'...',pingT=0,pinging=false;
- const s={name:'thread',tk:key,ed:ed};const alert=key===ALERT;      // K105ALERT: read only, nothing can be sent back
+ const s={name:'thread',tk:key,ed:ed};const alert=key===ALERT;
  const blocked=()=>!dummy&&status==='unavailable';
  const ping=()=>{if(dummy||pinging)return;pinging=true;netPing(key,r=>{pinging=false;status=r})};
  const persist=()=>{const has=!!ed.text.trim();const th=thread(key,has);if(!th)return;th.dr=has?ed.text:'';if(has)th.last=Date.now();if(!th.m.length&&!th.dr)delete chats[key];saveChats()};
@@ -780,7 +732,7 @@ function openThread(key,opt){opt=opt||{};if(!S.num){push(noNumberScreen());retur
  s.onShow=()=>{pingT=0;ping()};s.onHide=persist;
  s.draw=function(){const t=T();
   box(0,13,W,26,t.acc);txt(fit(addrLabel(key),W-8),4,14,t.fg,'left',true);
-  if(!dummy)txt(status==='online'?'online':status==='...'?'checking...':'unavailable',4,26,status==='online'?t.hi:t.dim,'left',status==='online');      // preloaded contacts and invalid numbers show no status
+  if(!dummy)txt(status==='online'?'online':status==='...'?'checking...':'unavailable',4,26,status==='online'?t.hi:t.dim,'left',status==='online');
   if(!blocked()&&!alert)txt(ed.mode,W-4,26,t.dim,'right');
   const L=layout();g.save();g.beginPath();g.rect(0,40,W,alert?107:75);g.clip();
   if(!L.length)txt('No messages yet',W/2,70,t.dim,'center');
@@ -796,7 +748,7 @@ function openThread(key,opt){opt=opt||{};if(!S.num){push(noNumberScreen());retur
   for(let i=0;i<2;i++){const l=lines[tp+i];if(l==null)break;txt(l,6,118+i*12,t.fg)}
   if(!ed.text)txt('Type a message',6,118,t.dim);
   if(Date.now()%900<520)box(6+cc*CW,118+(cl-tp)*12,1,10,t.fg)};
- const OPT=(opt.call||alert)?'':'Options';      // the chat opened from a call has no Options button
+ const OPT=(opt.call||alert)?'':'Options';
  s.soft=()=>alert?['','','Back']:blocked()?[OPT,'','Back']:[OPT,'Send',ed.text.length?'Clear':'Back'];
  s.tick=function(dt){ed.tick();pingT+=dt;if(pingT>8000){pingT=0;ping()}};
  s.key=function(k,long){
@@ -817,55 +769,43 @@ function openThread(key,opt){opt=opt||{};if(!S.num){push(noNumberScreen());retur
   if(k==='call'){if(!opt.call)startCall(key,nameOf(key));return true}
   if(k==='sr'){if(blocked()||!ed.text.length){pop();return true}return ed.key('sr',long)}
   if(k==='end'&&!long){
-   if(opt.call){const out=()=>{pop();const c=cur();if(c&&c.isCall&&c.key)c.key('end')};      // red key from the chat of a call: ends the call, after the draft question
+   if(opt.call){const out=()=>{pop();const c=cur();if(c&&c.isCall&&c.key)c.key('end')};
     if(!blocked()&&ed.text.trim())unsentPrompt(ed,out);else out();return true}
    if(!blocked()&&ed.text.trim()){unsentPrompt(ed,()=>goHome());return true}return false}
-  if(/^[0-9*#]$/.test(k)||k==='left'||k==='right')return blocked()?true:ed.key(k,long);          // nothing can be typed to an unavailable number
+  if(/^[0-9*#]$/.test(k)||k==='left'||k==='right')return blocked()?true:ed.key(k,long);
   return false};
  push(s)}
-
-/* ---------- a message arrives (also while the phone is switched off: saved silently) ---------- */
 function chatReceive(from,x){const now=Date.now(),th=thread(from,true);th.m.push({o:0,x:x,t:now});th.last=now;
  const c=cur(),open=power&&c&&c.name==='thread'&&c.tk===from;
  if(open){c.incoming&&c.incoming();tone(880,.06,.04)}
  else{th.u=(th.u||0)+1;if(power){msgTone();toast('Chat: '+addrLabel(from),2200)}}
  saveChats()}
-/* =====================  DOWNLOADABLE GAMES  =====================
-   #314<code># ...  typed in the dialer and called:
-     #314CODE#      install the game (game code + levels 1-10 of a leveled game)
-     #314CODE#1     replace only the game code (levels untouched)
-     #314CODE#N     download / replace level group N  (N>=2: group 2 = levels 11-20, 3 = 21-30 ...)
-     #314CODE#N*    delete level group N, only when every level of group N+1 is completed (the last group can never be deleted)
-   GAME_INDEX (top of the script) is a JSON file that maps each 4-digit code to the address of that game's JSON.
-   Games live in localStorage:  kp_gl (list of codes)  kp_g_<code> (game + downloaded levels)  kp_gp_<code> (progress). */
-const GL_PER=10;                                                   // levels per group
+// downloadable games, dialed as #314<code># plus a suffix:
+// (none) install | 1 replace the game code only | N (2+) download level group N | N* delete group N, only if group N+1 is complete
+
+const GL_PER=10;
 const glList=()=>DB.get('gl',[]);
 const glRec=c=>DB.get('g_'+c,null);
 function glProg(c){const p=DB.get('gp_'+c,null)||{};p.done=p.done||{};p.data=p.data||{};return p}
 const glSaveProg=(c,p)=>DB.set('gp_'+c,p);
 const glGroupOf=n=>Math.ceil(n/GL_PER);
-const glCount=(rec,g)=>Math.max(0,Math.min(rec.total,g*GL_PER)-(g-1)*GL_PER);      // levels in group g (as listed in the last file fetched)
+const glCount=(rec,g)=>Math.max(0,Math.min(rec.total,g*GL_PER)-(g-1)*GL_PER);
 function glGroupDone(rec,prog,g){const n=glCount(rec,g);if(!n)return false;for(let i=1;i<=n;i++)if(prog.done[(g-1)*GL_PER+i]==null)return false;return true}
 const glDoneCount=(rec,prog)=>{let n=0;for(let i=1;i<=rec.total;i++)if(prog.done[i]!=null)n++;return n};
 const glRange=g=>((g-1)*GL_PER+1)+'-'+(g*GL_PER);
-
-/* ---- the dialer calls this for #314....# ---- */
 function gameCode(code,suffix,star){
  const bad=()=>push(Notice('Invalid code',1500));
  const rec=glRec(code),n=suffix===''?0:parseInt(suffix,10);
  if(!star){
   if(suffix===''){if(rec)push(Notice('Already downloaded',1500));else glDownload(code,'install');return}
-  if(!rec||n<1)return bad();                                       // updating something that is not on the phone
+  if(!rec||n<1)return bad();
   if(n===1)return glDownload(code,'code');
   if(!rec.leveled||n>rec.ng)return bad();
   return glDownload(code,'group',n)}
- /* delete a group of levels: no network needed */
  if(!rec||!rec.leveled||n<1||n>=rec.ng||!rec.groups[n])return bad();
  const prog=glProg(code);
- if(!glGroupDone(rec,prog,n+1))return bad();                       // the next group must be completed first
+ if(!glGroupDone(rec,prog,n+1))return bad();
  delete rec.groups[n];DB.set('g_'+code,rec);push(Notice('Levels '+glRange(n)+' deleted',1700))}
-
-/* ---- download with a Cancel button ---- */
 function glDownload(code,mode,grp){
  if(S.airplane||navigator.onLine===false){push(Notice('No connection',1600));return}
  const ctl=new AbortController();let over=false,timedOut=false,stage=1;
@@ -889,11 +829,10 @@ function glDownload(code,mode,grp){
   if(over&&!timedOut)return;
   const bad=err==='invalid'||(stage===2&&(err&&(err.http||err instanceof SyntaxError)))||(err&&err.glBad);
   finish(timedOut?'No connection':bad?'Invalid code':'No connection')})}
-
 function glApply(code,mode,grp,j){
  const bad=()=>{const e=new Error('bad');e.glBad=1;throw e};
  if(!j||typeof j!=='object'||typeof j.code!=='string'||typeof j.name!=='string')bad();
- try{new Function('K',j.code)}catch(e){bad()}                       // a broken game file never replaces a working game
+ try{new Function('K',j.code)}catch(e){bad()}   // a broken game file never replaces a working one
  const lv=j.levels&&typeof j.levels==='object'?j.levels:null;
  const keys=lv?Object.keys(lv).map(Number).filter(n=>n>=1&&Array.isArray(lv[n])&&lv[n].length>0&&lv[n].length<=GL_PER).sort((a,b)=>a-b):[];
  if(lv&&!keys.length)bad();
@@ -904,11 +843,9 @@ function glApply(code,mode,grp,j){
   if(lv)rec.groups[1]=lv[1];
   DB.set('g_'+code,rec);const l=glList();if(l.indexOf(code)<0){l.push(code);DB.set('gl',l)}return}
  const rec=glRec(code);if(!rec)bad();
- if(mode==='code'){rec.name=j.name.slice(0,16);rec.help=Array.isArray(j.help)?j.help.map(String):null;rec.js=j.code;rec.leveled=!!lv;rec.ng=ng;rec.total=total;DB.set('g_'+code,rec);return}   // levels untouched
+ if(mode==='code'){rec.name=j.name.slice(0,16);rec.help=Array.isArray(j.help)?j.help.map(String):null;rec.js=j.code;rec.leveled=!!lv;rec.ng=ng;rec.total=total;DB.set('g_'+code,rec);return}
  if(!lv||!lv[grp])bad();
  rec.groups[grp]=lv[grp];rec.leveled=true;rec.ng=ng;rec.total=total;DB.set('g_'+code,rec)}
-
-/* ---- running a downloaded game ---- */
 function glK(rec,prog){const code=rec.code;
  const lum=c=>{const n=parseInt(c.slice(1),16);return(.299*(n>>16)+.587*((n>>8)&255)+.114*(n&255))/255};
  const mix=(a,b,f)=>{const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);const c=sh=>Math.round(((x>>sh)&255)*(1-f)+((y>>sh)&255)*f);return'#'+((1<<24)|(c(16)<<16)|(c(8)<<8)|c(0)).toString(16).slice(1)};
@@ -921,7 +858,6 @@ function glK(rec,prog){const code=rec.code;
   unlocked:n=>n===1||prog.done[n-1]!=null,doneCount:()=>glDoneCount(rec,prog),
   complete:(n,val)=>{const o=prog.done[n];prog.done[n]=(o==null||val<o)?val:o;glSaveProg(code,prog)},
   dial:gr=>'#314'+code+'#'+gr,missing:n=>{const gr=glGroupOf(n);return'Levels '+glRange(gr)+' are not downloaded. Dial #314'+code+'#'+gr}}}
-
 function glSafe(sc){sc.name=sc.name||'game';
  ['draw','key','press','release','tick','soft','onShow','onHide'].forEach(m=>{const f=sc[m];if(typeof f!=='function')return;
   sc[m]=function(){try{return f.apply(sc,arguments)}catch(e){console.error(e);glBroke(sc);return m==='soft'?['','','']:undefined}}});return sc}
@@ -936,11 +872,9 @@ function glDelete(code){DB.set('g_'+code,null);try{localStorage.removeItem(PFX+'
  DB.set('gl',glList().filter(c=>c!==code))}
 function glEntries(){return glList().map(c=>{const r=glRec(c);if(!r)return null;const p=glProg(c);
  return{t:r.name,v:r.leveled?(glDoneCount(r,p)?'Done '+glDoneCount(r,p):''):(p.sum||''),fn:()=>glPlay(c),clear:()=>glClear(c),del:()=>{glDelete(c)}}}).filter(Boolean)}
-/* =====================  HELPERS  ===================== */
+
 function pick(title,opts,cur,fn){push(List({title:title,numbers:true,sel:Math.max(0,opts.findIndex(o=>o[1]===cur)),items:()=>opts.map(o=>({t:o[0],v:o[1]===cur?'*':'',fn:()=>{pop();fn(o[1])}}))}))}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-
-/* =====================  GAMES  ===================== */
 function openGames(){const builtin=()=>[
  {t:'Snake',v:'Hi '+S.hs.snake,fn:()=>push(Info('Snake',['Eat the food, avoid','walls and yourself.','','2 4 6 8 / scroll: move','5 / OK: pause','Left soft key: pause'],{l:'Start',onL:()=>replace(snakeGame())})),clear:()=>{S.hs.snake=0;save()}},
  {t:'Star Blaster',v:'Hi '+S.hs.blaster,fn:()=>push(Info('Star Blaster',['Stop the invaders.','','4 6 / left right: move','5 / OK: fire (hold','for rapid fire)','Left soft key: pause'],{l:'Start',onL:()=>replace(blasterGame())})),clear:()=>{S.hs.blaster=0;save()}}];
@@ -995,8 +929,6 @@ function blasterGame(){const s={name:'blaster'};let ship,bul,eb,en,score,lives,w
  s.soft=()=>[over?'Retry':(paused?'Resume':'Pause'),'','Exit'];
  s.key=function(k){if(k==='sl'){if(over)reset();else paused=!paused;return true}if(k==='sr'){pop();return true}return k!=='end'&&k!=='call'};
  reset();return s}
-
-/* =====================  FM RADIO  ===================== */
 const STATIONS={88.6:'City FM',93.5:'Hits 93',98.3:'Easy 98',101.1:'News 101',104.8:'Retro FM'};
 const STFREQ=Object.keys(STATIONS).map(Number);
 let radioN=null,radioTm=null,radioStep=0,radioOn=false,radioPaused=false;
@@ -1011,7 +943,7 @@ function radioTick(){if(!radioN||!power)return;if(radioPaused){radioN.gn.gain.va
 function openRadio(){const s={name:'radio'};
  const slots=()=>S.radio.slots;
  const playing=()=>radioOn&&!radioPaused;
- const leave=then=>{if(playing())push(Confirm('Continue playing on background?',then,()=>{radioStop();then()}));else{radioStop();then()}};      // asks only while it is playing; off or paused just closes
+ const leave=then=>{if(playing())push(Confirm('Continue playing on background?',then,()=>{radioStop();then()}));else{radioStop();then()}};
  const tune=d=>{S.radio.f=clamp(Math.round((S.radio.f+d)*10)/10,87.5,108);save()};
  const seek=dir=>{const f=S.radio.f;const c=dir>0?STFREQ.filter(x=>x>f+.05):STFREQ.filter(x=>x<f-.05).reverse();S.radio.f=c.length?c[0]:(dir>0?STFREQ[0]:STFREQ[STFREQ.length-1]);save()};
  s.draw=function(){const t=T(),f=S.radio.f,st=stationAt(f);titleBar('FM Radio');
@@ -1023,7 +955,7 @@ function openRadio(){const s={name:'radio'};
   const sl=Object.keys(slots()).sort();txt(sl.length?'Saved: '+sl.join(' '):'Press 1-9 for saved',W-6,132,t.dim,'right')};
  s.soft=()=>['Options',playing()?'Pause':'Play','Back'];
  s.key=function(k,long){
-  if(k==='ok'){if(!radioOn)radioStart();else radioPaused=!radioPaused;return true}           // OK = play / pause (the radio is off until OK is pressed)
+  if(k==='ok'){if(!radioOn)radioStart();else radioPaused=!radioPaused;return true}
   if(k==='left'){tune(-.1);return true}if(k==='right'){tune(.1);return true}
   if(k==='up'){S.radio.vol=Math.min(5,S.radio.vol+1);save();return true}if(k==='down'){S.radio.vol=Math.max(0,S.radio.vol-1);save();return true}
   if(k==='#'){seek(1);return true}if(k==='*'){seek(-1);return true}
@@ -1034,11 +966,8 @@ function openRadio(){const s={name:'radio'};
   if(k==='sr'){leave(()=>pop());return true}
   if(k==='end'&&!long){leave(()=>goHome());return true}return false};
  push(s)}
-
-/* =====================  ORGANIZER  ===================== */
 function openOrganizer(){push(List({title:'Organizer',numbers:true,items:()=>[
  {t:'Alarm clock',v:S.alarms.some(a=>a.on)?'On':'Off',fn:()=>openAlarm()},{t:'Calendar',fn:()=>openCalendar()},{t:'Stopwatch',fn:()=>openStopwatch()},{t:'Timer',v:tmActive()?(TM.run?'On':'Paused'):'',fn:()=>openTimer()}]}))}
-/* ---- alarm ---- */
 let snoozeAt=0,snoozeA=null;const alFired={};
 const alMin=a=>a.h*60+a.m;
 function nextAlarm(){const d=new Date(),n=d.getHours()*60+d.getMinutes();let best=null,bd=1e9;S.alarms.forEach(a=>{if(!a.on)return;const x=(alMin(a)-n+1440)%1440;if(x<bd){bd=x;best=a}});return best}
@@ -1065,7 +994,6 @@ function openAlarm(){
    if(a)it.push({t:'Edit',fn:()=>{pop();askTime(a)}},{t:'Delete',fn:()=>{pop();S.alarms.splice(S.alarms.indexOf(a),1);save();toast('Alarm deleted')}});return it}}))}});
  ls.soft=()=>{const a=S.alarms[ls.sel];return['Options',a?(a.on?'Off':'On'):'','Back']};
  push(ls)}
-/* ---- timer ---- */
 const TM={run:false,end:0,left:0};
 const tmLeft=()=>TM.run?Math.max(0,TM.end-Date.now()):TM.left;
 const tmActive=()=>TM.run||TM.left>0;
@@ -1102,7 +1030,6 @@ function openTimer(){const s={name:'timer'};let inp='';
   if(k==='sr'){if(inp)inp=long?'':inp.slice(0,-1);else pop();return true}
   return k==='*'||k==='#'};
  push(s)}
-/* ---- calculator ---- */
 function openCalc(){let a=null,op='',cu='0',fresh=true;const SYM={'+':'+','-':'-','*':'x','/':'/'};const s={name:'calc'};
  const val=()=>parseFloat(cu)||0;const calc=(x,o,y)=>o==='+'?x+y:o==='-'?x-y:o==='*'?x*y:(y===0?NaN:x/y);
  const fmt=n=>{if(!isFinite(n))return 'Error';let r=String(+n.toPrecision(10));return r.length>11?n.toExponential(4):r};
@@ -1120,7 +1047,6 @@ function openCalc(){let a=null,op='',cu='0',fresh=true;const SYM={'+':'+','-':'-
   if(k==='ok'||k==='sl'){if(a!==null&&op){const r=calc(a,op,val());cu=fmt(r);a=null;op='';fresh=true}return true}
   if(k==='sr'){if(long||fresh||cu.length<=1){if(cu==='0'&&a===null){pop();return true}cu='0';a=null;op='';fresh=true;return true}cu=cu.slice(0,-1);if(cu==='-')cu='0';return true}
   return false};push(s)}
-/* ---- stopwatch ---- */
 const SW={run:false,t0:0,acc:0,laps:[]};
 const swNow=()=>SW.acc+(SW.run?Date.now()-SW.t0:0);
 const swFmt=ms=>{const c=Math.floor(ms/10)%100,s=Math.floor(ms/1000)%60,m=Math.floor(ms/60000);return pad2(m)+':'+pad2(s)+'.'+pad2(c)};
@@ -1133,7 +1059,6 @@ function openStopwatch(){const s={name:'stopwatch'};
   if(k==='ok'){toggle();return true}
   if(k==='sl'){if(SW.run)SW.laps.unshift(swNow());else toggle();return true}
   if(k==='sr'){if(SW.run)toggle();else if(SW.acc){SW.acc=0;SW.laps=[]}else pop();return true}return false};push(s)}
-/* ---- calendar ---- */
 function openCalendar(){let sel=new Date();sel.setHours(12,0,0,0);const s={name:'calendar'};const mv=d=>{sel=new Date(sel.getTime()+d*86400000)};
  s.draw=function(){const t=T(),y=sel.getFullYear(),m=sel.getMonth(),today=new Date();titleBar(MONS[m]+' '+y);
   'SMTWTFS'.split('').forEach((c,i)=>txt(c,4+i*17+8,29,t.dim,'center',true));
@@ -1145,8 +1070,6 @@ function openCalendar(){let sel=new Date();sel.setHours(12,0,0,0);const s={name:
  s.soft=()=>['Today','','Back'];
  s.key=function(k){if(k==='left')mv(-1);else if(k==='right')mv(1);else if(k==='up')mv(-7);else if(k==='down')mv(7);
   else if(k==='sl'||k==='ok'){sel=new Date();sel.setHours(12,0,0,0)}else if(k==='sr')pop();else return false;return true};push(s)}
-
-/* =====================  SETTINGS  ===================== */
 function openSettings(){push(List({title:'Settings',numbers:true,items:()=>[
  {t:'Display',fn:()=>push(List({title:'Display',numbers:true,items:()=>[
    {t:'Theme',v:T().name,fn:()=>pick('Theme',THEMES.map((x,i)=>[x.name,i]),S.theme,v=>{S.theme=v;save()})},
@@ -1166,8 +1089,6 @@ function openSettings(){push(List({title:'Settings',numbers:true,items:()=>[
  {t:'Airplane mode',v:S.airplane?'On':'Off',fn:()=>{S.airplane=!S.airplane;save();toast('Airplane mode '+(S.airplane?'on':'off'));if(!S.airplane)deliverAlerts()}},
  {t:'Restore factory',fn:()=>push(Confirm('Erase contacts, chats and settings?',()=>{DB.wipe();location.reload()}))},
  {t:'About phone',fn:()=>push(Info('About phone',['KeyPhone K105','Software v1.0.3','Display 128x160','Number '+(S.num||'none'),'This is a browser','simulator. Dial *#06#','for IMEI, *#0000# for','software version.']))}]}))}
-
-/* =====================  MEMO  ===================== */
 let memos=DB.get('memos',[]);
 const saveMemos=()=>DB.set('memos',memos);
 const sortedMemos=()=>memos.slice().sort((a,b)=>b.t-a.t);
@@ -1189,7 +1110,6 @@ function openMemo(){
     {t:'Select to delete',fn:()=>{pop();memoSelect()}})}return it}}))}});
  push(s)}
 
-/* =====================  POWER, BOOT, MAIN LOOP  ===================== */
 const BEZEL=$('#bezel');
 function bootScreen(){const s={name:'boot',full:true,t:0};
  s.draw=function(){const t=T();box(0,0,W,H,t.bar);const p=Math.min(1,s.t/2000);
@@ -1205,14 +1125,13 @@ function goodbyeScreen(){const s={name:'bye',full:true,t:0};
  s.key=()=>true;return s}
 function powerOn(){if(power)return;power=true;locked=false;lastAct=Date.now();stack.length=0;push(bootScreen());melody([[523,.1],[659,.1],[784,.18]],.04,'sine')}
 function powerOff(){stopRing();stack.forEach(x=>{x.persist&&x.persist()});push(goodbyeScreen());melody([[784,.1],[659,.1],[523,.18]],.04,'sine')}
-
 let alT=0;
 function update(dt){
  if(toastT>0)toastT-=dt;
  BEZEL.classList.toggle('off',!power);
  if(!power)return;
  const s=cur();if(s&&s.tick)s.tick(dt);
- stack.slice(0,-1).forEach(x=>{if(x.name==='call'&&x.tick)x.tick(dt)});      // a call keeps timing while a menu or chat is open on top of it
+ stack.slice(0,-1).forEach(x=>{if(x.name==='call'&&x.tick)x.tick(dt)});
  checkTimer();
  if(lockHint>0)lockHint-=dt;
  const idle=(Date.now()-lastAct)/1000;
@@ -1231,10 +1150,9 @@ let badFrames=0;
 function loop(now){const dt=Math.min(100,now-lastT);lastT=now;let bad=false;
  try{update(dt)}catch(e){bad=true;console.error(e)}
  try{syncKeys()}catch(e){}
- try{render()}catch(e){bad=true;console.error(e)}                 // a failing update no longer freezes the picture
+ try{render()}catch(e){bad=true;console.error(e)}
  if(bad){if(++badFrames>=30){badFrames=0;try{releaseAll();if(cur()!==HOME&&stack.length>1){goHome();toast('Recovered from an error')}}catch(e){}}}else badFrames=0;
  requestAnimationFrame(loop)}
-
 window.__kp={press:press,NET:NET,release:release,state:()=>({power:power,locked:locked,torch:torch,stack:stack.map(s=>s.name),toast:toastMsg,toastT:toastT,S:S,contacts:contacts,chats:chats,calls:calls,notif:notif,editor:(cur()&&cur().text)||null,mode:(cur()&&cur().mode)||null})};
 power=true;push(bootScreen());deliverAlerts();
 setTimeout(netUp,800);setInterval(netUp,8000);addEventListener('online',()=>setTimeout(netUp,400));addEventListener('offline',netDown);
